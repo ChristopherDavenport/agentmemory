@@ -3,7 +3,7 @@ module github.com/ChristopherDavenport/agentmemory/sqlite
 go 1.26.0
 
 require (
-	github.com/ChristopherDavenport/agentmemory v0.0.14
+	github.com/ChristopherDavenport/agentmemory v0.0.15
 	modernc.org/sqlite v1.62.0
 )
 

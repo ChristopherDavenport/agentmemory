@@ -5,7 +5,7 @@ All user-visible changes to this library. The format follows
 uses [Semantic Versioning](https://semver.org/); before v1.0.0 minor
 versions may break the API.
 
-## Unreleased
+## v0.0.15 - 2026-12-05
 
 - Dependencies: requires agenttool v0.0.32, up from v0.0.28,
   openresponses v0.0.22, up from v0.0.21, and agentturn v0.0.45, up from
