@@ -7,8 +7,8 @@ versions may break the API.
 
 ## Unreleased
 
-- Dependencies: requires agenttool v0.0.31, up from v0.0.28,
-  openresponses v0.0.22, up from v0.0.21, and agentturn v0.0.44, up from
+- Dependencies: requires agenttool v0.0.32, up from v0.0.28,
+  openresponses v0.0.22, up from v0.0.21, and agentturn v0.0.45, up from
   v0.0.35 (its tools' integration test); `sqlite` requires the same
   agenttool and openresponses.
 

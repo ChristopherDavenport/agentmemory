@@ -8,7 +8,7 @@ require (
 )
 
 require (
-	github.com/ChristopherDavenport/agenttool v0.0.31 // indirect
+	github.com/ChristopherDavenport/agenttool v0.0.32 // indirect
 	github.com/ChristopherDavenport/openresponses v0.0.22 // indirect
 	github.com/dustin/go-humanize v1.1.0 // indirect
 	github.com/google/uuid v1.6.0 // indirect
