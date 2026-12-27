@@ -26,7 +26,7 @@ func connect(t *testing.T, store agentmemory.Store, scopes ...server.Scope) *mcp
 	if err != nil {
 		t.Fatal(err)
 	}
-	remote, err := mcpclient.Connect(t.Context(), ct, mcpclient.WithClaims())
+	remote, err := mcpclient.Connect(t.Context(), ct, mcpclient.WithClaims(), mcpclient.WithRecords(agentmemory.WriteNS))
 	if err != nil {
 		t.Fatal(err)
 	}

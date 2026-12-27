@@ -385,7 +385,21 @@ The scopes and what may be done in each are fixed at the start: `rw`,
 removed). `archive` marks a scope a host searches and does not show. The
 tools cross as they are in process, their schemas, annotations, flow and
 replay claims with them, and each write's record under
-`agentmemory:write`. A call the schema refuses, one naming a scope that is
+`agentmemory:write`. The record and the claims are the server's word, so a
+client that is agenttool's `mcpclient` takes neither unasked. A host asks for
+them of a server it started or trusts:
+
+```go
+remote, err := mcpclient.Connect(ctx, transport,
+	mcpclient.WithRecords(agentmemory.WriteNS), // which write was the conversation's own
+	mcpclient.WithClaims(),                     // the flow and replay of each tool
+)
+```
+
+Without the first a write leaves no `agentmemory:write` record in the
+session, and the host cannot tell its own write from another's. Without the
+second `memory_search` counts as a tool that sends and whose replay is
+unknown, where in process it neither sends nor changes anything. A call the schema refuses, one naming a scope that is
 read-only say, is refused in the MCP server's words rather than the
 tool's. Nothing here decides whether a call may run; that is the host's.
 
@@ -399,7 +413,19 @@ write over anything else is refused and the model told to read the entry
 again. The model sees no argument for it. In process a `memory_save` over
 a change lands and reports it (`WithRendered`); over the wire it does not
 land. The same `_meta` names the session the write is journaled under.
-A host that sends none has the tools without the condition.
+A host that sends none has the tools without the condition. A save of an
+entry the model was not shown, for one the budget left out or another agent
+has just made, carries no condition: it replaces what is there, as it does in
+process, so a model that means to add to such an entry reads it first. The
+in-process tool says in its result that the entry was not shown, or that it
+changed since; the served one is not told what the block held and says
+neither.
+
+What a served store does not give: its journal (`Journal`, `LastSeq`), so no
+`LostUpdates` and no background pass that resumes from a cursor or
+consolidates what sessions wrote; a `Get` for the host, which has the
+snapshot; and the names in an archive, which `memory_search` alone reaches.
+A host that needs one of them opens the store itself.
 
 The command is in a module with a `replace`, which `go install
 pkg@version` refuses: build it from a checkout.
