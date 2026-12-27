@@ -15,7 +15,8 @@ versions may break the API.
   the server gives as the resource `SnapshotURI` for a host to render, and
   `CallMeta`, what a host adds to a write under `CallMetaKey` in `_meta`:
   the session it is journaled under, and the hash its model was shown, over
-  anything but which the write is refused.
+  anything but which the write is refused. `WithCallMeta` and `CallMetaFrom`
+  carry it on a call's context, for the client that sends it.
 - Fixed: filestore writers in several processes take turns, by an flock(2)
   on the store's directory where the platform has one. The one that had just
   written took the lock again while the others slept, and of eight writers

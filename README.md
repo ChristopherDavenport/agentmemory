@@ -412,7 +412,10 @@ under `CallMetaKey`, the hash of the entry as its model was shown it: a
 write over anything else is refused and the model told to read the entry
 again. The model sees no argument for it. In process a `memory_save` over
 a change lands and reports it (`WithRendered`); over the wire it does not
-land. The same `_meta` names the session the write is journaled under.
+land. The same `_meta` names the session the write is journaled under. The
+host puts a `CallMeta` on a call's context with `WithCallMeta`, and its
+client's sending middleware puts what `CallMetaFrom` finds there under
+`CallMetaKey`.
 A host that sends none has the tools without the condition. A save of an
 entry the model was not shown, for one the budget left out or another agent
 has just made, carries no condition: it replaces what is there, as it does in

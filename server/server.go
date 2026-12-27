@@ -155,8 +155,6 @@ func named(tools []agenttool.Tool, names ...string) []agenttool.Tool {
 	return slices.DeleteFunc(tools, func(t agenttool.Tool) bool { return !slices.Contains(names, t.Name()) })
 }
 
-type baseKey struct{}
-
 // takeCallMeta puts what the host's [agentmemory.CallMeta] says on the
 // call's context.
 func takeCallMeta(next sdk.MethodHandler) sdk.MethodHandler {
@@ -172,7 +170,7 @@ func takeCallMeta(next sdk.MethodHandler) sdk.MethodHandler {
 					// Not a write without its condition.
 					return nil, fmt.Errorf("_meta %s: %w", agentmemory.CallMetaKey, err)
 				}
-				ctx = context.WithValue(agentmemory.WithSession(ctx, m.Session), baseKey{}, m.Base)
+				ctx = agentmemory.WithCallMeta(agentmemory.WithSession(ctx, m.Session), m)
 			}
 		}
 		return next(ctx, method, req)
@@ -194,7 +192,7 @@ func (b based) Forget(ctx context.Context, scope agentmemory.Scope, name string,
 }
 
 func onBase(ctx context.Context, opts []agentmemory.PutOption) []agentmemory.PutOption {
-	if base, _ := ctx.Value(baseKey{}).(string); base != "" {
+	if base := agentmemory.CallMetaFrom(ctx).Base; base != "" {
 		return append(slices.Clone(opts), agentmemory.IfHash(base)) // the last of a kind wins
 	}
 	return opts
@@ -204,7 +202,7 @@ func onBase(ctx context.Context, opts []agentmemory.PutOption) []agentmemory.Put
 // was shown.
 func changed(ctx context.Context, err error) error {
 	var ce *agentmemory.ConflictError
-	if base, _ := ctx.Value(baseKey{}).(string); base == "" || !errors.As(err, &ce) || ce.Meta {
+	if agentmemory.CallMetaFrom(ctx).Base == "" || !errors.As(err, &ce) || ce.Meta {
 		return err
 	}
 	return fmt.Errorf("%s/%s is not what you were shown: it changed since, or is gone, so nothing was written; read it with %s, and write again if it should still change", ce.Scope, ce.Name, agentmemory.ReadTool)

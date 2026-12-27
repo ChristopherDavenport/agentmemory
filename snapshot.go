@@ -1,5 +1,7 @@
 package agentmemory
 
+import "context"
+
 // Access is what a model may do in a scope of a store that is served.
 type Access string
 
@@ -54,4 +56,20 @@ type CallMeta struct {
 	// the model told to read it again. "" is no condition: the model was
 	// not shown the entry, or the host does not say.
 	Base string `json:"base,omitempty"`
+}
+
+type callMetaKey struct{}
+
+// WithCallMeta attaches m to the context of a served tool's call. A host
+// whose MCP client sends what [CallMetaFrom] finds under [CallMetaKey] makes
+// each call with its own.
+func WithCallMeta(ctx context.Context, m CallMeta) context.Context {
+	return context.WithValue(ctx, callMetaKey{}, m)
+}
+
+// CallMetaFrom returns what [WithCallMeta] attached, the zero value for
+// nothing.
+func CallMetaFrom(ctx context.Context) CallMeta {
+	m, _ := ctx.Value(callMetaKey{}).(CallMeta)
+	return m
 }
