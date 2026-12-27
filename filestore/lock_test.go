@@ -281,3 +281,32 @@ func TestTakeoverIsExclusive(t *testing.T) {
 		}
 	}
 }
+
+// Eight writers that never pause, each a handle of its own as a process
+// would have, lose no put: a writer that has just written does not keep the
+// others from the lock until they give up.
+func TestBusyWritersLoseNoPut(t *testing.T) {
+	const writers, puts = 8, 12
+	dir := t.TempDir()
+	errs := make(chan error, writers*puts)
+	var wg sync.WaitGroup
+	for w := range writers {
+		wg.Go(func() {
+			s, err := Open(dir)
+			if err != nil {
+				errs <- err
+				return
+			}
+			for i := range puts {
+				if _, err := s.Put(t.Context(), agentmemory.Entry{Scope: "user", Name: fmt.Sprintf("w-%d", w), Content: fmt.Sprint(i)}); err != nil {
+					errs <- fmt.Errorf("writer %d, put %d: %w", w, i, err)
+				}
+			}
+		})
+	}
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		t.Error(err)
+	}
+}

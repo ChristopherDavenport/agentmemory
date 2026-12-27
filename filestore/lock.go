@@ -26,10 +26,10 @@ type LockInfo struct {
 	Since time.Time `json:"since"`
 }
 
-// DefaultLockTimeout is how long a write waits for a live holder to
+// DefaultLockTimeout is how long a write waits for one live holder to
 // release the lock before returning [ErrLocked]. A write holds the
-// lock for one file write, so the wait is for a burst of writers, not
-// a session.
+// lock for one file write, and while the lock passes from writer to writer
+// the wait goes on, until the context is done.
 const DefaultLockTimeout = 2 * time.Second
 
 // A waiting writer sleeps between looks at the lock, from minLockWait
@@ -49,20 +49,23 @@ const lockName = ".lock"
 const claimSuffix = ".taken-"
 
 // acquire takes the store's lock: the in-process mutex first, so two
-// handles in one process do not contend on the file, then the lock
-// file. A lock left by a process on this host that no longer runs is
+// writes of one handle do not contend on the file, then a turn, see
+// [waitTurn], then the lock file. A lock left by a process on this host that no longer runs is
 // taken over; a live holder is waited for until ctx is done or the
-// timeout passes, and then reported as [ErrLocked] with its identity.
+// timeout passes with the lock still that holder's, and then reported as [ErrLocked] with its identity.
 // The returned function releases both.
 func (s *Store) acquire(ctx context.Context) (func(), error) {
 	s.mu.Lock()
+	endTurn := waitTurn(ctx, s.dir, s.lockTimeout)
 	release, err := acquireFile(ctx, s.lockPath(), s.lockTimeout)
 	if err != nil {
+		endTurn()
 		s.mu.Unlock()
 		return nil, err
 	}
 	return func() {
 		release()
+		endTurn()
 		s.mu.Unlock()
 	}, nil
 }
@@ -70,6 +73,7 @@ func (s *Store) acquire(ctx context.Context) (func(), error) {
 func acquireFile(ctx context.Context, path string, timeout time.Duration) (func(), error) {
 	deadline := time.Now().Add(timeout)
 	wait := minLockWait
+	var last LockInfo
 	for {
 		mine, taken, err := createLock(path)
 		if err != nil {
@@ -94,6 +98,10 @@ func acquireFile(ctx context.Context, path string, timeout time.Duration) (func(
 			}
 			// Another writer is taking the same lock over, or it has
 			// been taken over already: look again rather than assume.
+		}
+		if herr == nil && !holder.same(last) {
+			// Each holder is waited for: the store is busy, not stuck.
+			last, deadline = holder, time.Now().Add(timeout)
 		}
 		// A live holder, a takeover in flight, or a lock whose holder
 		// cannot be read yet because it is still being written: wait.

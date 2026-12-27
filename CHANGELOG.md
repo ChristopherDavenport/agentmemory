@@ -16,6 +16,15 @@ versions may break the API.
   `CallMeta`, what a host adds to a write under `CallMetaKey` in `_meta`:
   the session it is journaled under, and the hash its model was shown, over
   anything but which the write is refused.
+- Fixed: filestore writers in several processes take turns, by an flock(2)
+  on the store's directory where the platform has one. The one that had just
+  written took the lock again while the others slept, and of eight writers
+  that did not pause one put in six failed with `ErrLocked`. The lock file is
+  as it was, so a writer of an older version is excluded as before.
+- Changed: filestore's lock timeout (`WithLockTimeout`) is how long one
+  holder may keep the lock. A write waits on while the lock passes from
+  writer to writer, on every platform, and `ErrLocked` means a holder that
+  does not let go.
 
 ## v0.0.15 - 2026-12-05
 

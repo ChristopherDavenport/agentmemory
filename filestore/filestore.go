@@ -71,7 +71,7 @@ func WithMaxEntryBytes(n int) Option {
 	return func(s *Store) { s.max = n }
 }
 
-// WithLockTimeout sets how long a write waits for a live holder of the
+// WithLockTimeout sets how long a write waits for one live holder of the
 // lock; the default is [DefaultLockTimeout].
 func WithLockTimeout(d time.Duration) Option {
 	return func(s *Store) { s.lockTimeout = d }
