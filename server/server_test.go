@@ -84,7 +84,7 @@ func TestServedToolsAreTheStoresTools(t *testing.T) {
 		}
 	}
 	direct := agentmemory.Tools(here, []agentmemory.Scope{"user", "user-archive"}, agentmemory.WithReadScopes("rules"), agentmemory.WithRead(), agentmemory.WithInsert("user-archive"))
-	served := connect(t, there, server.Scope{Name: "user", Access: server.ReadWrite}, server.Scope{Name: "user-archive", Access: server.ReadWrite, Archive: true}, server.Scope{Name: "rules", Access: server.ReadOnly}).Tools()
+	served := connect(t, there, server.Scope{Name: "user", Access: agentmemory.ReadWrite}, server.Scope{Name: "user-archive", Access: agentmemory.ReadWrite, Archive: true}, server.Scope{Name: "rules", Access: agentmemory.ReadOnly}).Tools()
 	if a, b := names(direct), names(served); !slices.Equal(a, b) {
 		t.Fatalf("served %v, want %v", b, a)
 	}
@@ -160,9 +160,9 @@ func TestAccess(t *testing.T) {
 		scopes []server.Scope
 		want   []string
 	}{
-		{"read only", []server.Scope{{Name: "rules", Access: server.ReadOnly}}, readers},
-		{"append only", []server.Scope{{Name: "log", Access: server.AppendOnly}}, append([]string{agentmemory.InsertTool}, readers...)},
-		{"read and write", []server.Scope{{Name: "notes", Access: server.ReadWrite}}, append([]string{agentmemory.ForgetTool, agentmemory.PatchTool, agentmemory.SaveTool}, readers...)},
+		{"read only", []server.Scope{{Name: "rules", Access: agentmemory.ReadOnly}}, readers},
+		{"append only", []server.Scope{{Name: "log", Access: agentmemory.AppendOnly}}, append([]string{agentmemory.InsertTool}, readers...)},
+		{"read and write", []server.Scope{{Name: "notes", Access: agentmemory.ReadWrite}}, append([]string{agentmemory.ForgetTool, agentmemory.PatchTool, agentmemory.SaveTool}, readers...)},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			slices.Sort(tc.want)
@@ -171,7 +171,7 @@ func TestAccess(t *testing.T) {
 			}
 		})
 	}
-	all := connect(t, store, server.Scope{Name: "notes", Access: server.ReadWrite}, server.Scope{Name: "log", Access: server.AppendOnly}, server.Scope{Name: "rules", Access: server.ReadOnly}).Tools()
+	all := connect(t, store, server.Scope{Name: "notes", Access: agentmemory.ReadWrite}, server.Scope{Name: "log", Access: agentmemory.AppendOnly}, server.Scope{Name: "rules", Access: agentmemory.ReadOnly}).Tools()
 	for _, c := range []struct {
 		tool, args string
 		ok         bool
@@ -194,10 +194,10 @@ func TestAccess(t *testing.T) {
 
 func TestParseScope(t *testing.T) {
 	for in, want := range map[string]server.Scope{
-		"user":                        {Name: "user", Access: server.ReadWrite},
-		"rules=ro":                    {Name: "rules", Access: server.ReadOnly},
-		"user-archive=append,archive": {Name: "user-archive", Access: server.AppendOnly, Archive: true},
-		"user-archive,archive":        {Name: "user-archive", Access: server.ReadWrite, Archive: true},
+		"user":                        {Name: "user", Access: agentmemory.ReadWrite},
+		"rules=ro":                    {Name: "rules", Access: agentmemory.ReadOnly},
+		"user-archive=append,archive": {Name: "user-archive", Access: agentmemory.AppendOnly, Archive: true},
+		"user-archive,archive":        {Name: "user-archive", Access: agentmemory.ReadWrite, Archive: true},
 	} {
 		if got, err := server.ParseScope(in); err != nil || got != want {
 			t.Errorf("ParseScope(%q) = %+v, %v, want %+v", in, got, err, want)
@@ -211,8 +211,99 @@ func TestParseScope(t *testing.T) {
 	if _, err := server.New("m", "", agentmemory.NewMemStore()); err == nil {
 		t.Error("New took no scopes")
 	}
-	s := server.Scope{Name: "user", Access: server.ReadWrite}
+	s := server.Scope{Name: "user", Access: agentmemory.ReadWrite}
 	if _, err := server.New("m", "", agentmemory.NewMemStore(), s, s); err == nil {
 		t.Error("New took a scope twice")
+	}
+}
+
+// The snapshot is the store as a host renders it: the same block, byte for
+// byte, under the host's own bound, and no word of an archive but its name.
+func TestTheSnapshotRendersAsTheStore(t *testing.T) {
+	store := agentmemory.NewMemStore()
+	for _, e := range []agentmemory.Entry{
+		{Scope: "user", Name: "tea", Content: "likes tea\n\n# and <tags> & \u2028", Meta: map[string]string{"description": "a drink"}},
+		{Scope: "user", Name: "long", Content: strings.Repeat("x", 900)},
+		{Scope: "rules", Name: "tabs", Content: "use tabs"},
+		{Scope: "user-archive", Name: "old", Content: "kept"},
+	} {
+		if _, err := store.Put(t.Context(), e); err != nil {
+			t.Fatal(err)
+		}
+	}
+	remote := connect(t, store, server.Scope{Name: "user", Access: agentmemory.ReadWrite}, server.Scope{Name: "rules", Access: agentmemory.ReadOnly}, server.Scope{Name: "user-archive", Access: agentmemory.AppendOnly, Archive: true})
+	res, err := remote.Session().ReadResource(t.Context(), &sdk.ReadResourceParams{URI: agentmemory.SnapshotURI})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var snap agentmemory.Snapshot
+	if err := json.Unmarshal([]byte(res.Contents[0].Text), &snap); err != nil {
+		t.Fatal(err)
+	}
+	if len(snap.Scopes) != 3 || snap.Scopes[1].Access != agentmemory.ReadOnly || !snap.Scopes[2].Archive || snap.Scopes[2].Entries != nil {
+		t.Fatalf("scopes = %+v", snap.Scopes)
+	}
+	for _, sc := range snap.Scopes[:2] {
+		want, err := store.List(t.Context(), sc.Scope)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for i, e := range want {
+			if a, b := agentmemory.EntryPart(e, store.MaxEntryBytes()), agentmemory.EntryPart(sc.Entries[i], snap.MaxEntryBytes); a.Text != b.Text || e.Hash != sc.Entries[i].Hash {
+				t.Errorf("%s/%s renders %q, want %q", sc.Scope, e.Name, b.Text, a.Text)
+			}
+		}
+	}
+}
+
+// A write lands only on what the host says the model was shown, and is
+// journaled under the session it names.
+func TestAWriteIsHeldToItsBase(t *testing.T) {
+	store := agentmemory.NewMemStore()
+	put := func(content string) string {
+		c, err := store.Put(t.Context(), agentmemory.Entry{Scope: "user", Name: "tea", Content: content})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return c.Entry.Hash
+	}
+	remote := connect(t, store, server.Scope{Name: "user", Access: agentmemory.ReadWrite})
+	send := func(tool, args string, meta any) *sdk.CallToolResult {
+		res, err := remote.Session().CallTool(t.Context(), &sdk.CallToolParams{Meta: sdk.Meta{agentmemory.CallMetaKey: meta}, Name: tool, Arguments: json.RawMessage(args)})
+		if err != nil {
+			return &sdk.CallToolResult{IsError: true}
+		}
+		return res
+	}
+	shown := put("likes tea")
+	now := put("likes coffee")
+	save, forget := `{"name":"tea","content":"likes water"}`, `{"name":"tea"}`
+	for _, c := range []struct{ tool, args string }{{agentmemory.SaveTool, save}, {agentmemory.ForgetTool, forget}} {
+		res := send(c.tool, c.args, agentmemory.CallMeta{Base: shown})
+		if text := res.Content[0].(*sdk.TextContent).Text; !res.IsError || !strings.Contains(text, "not what you were shown") {
+			t.Errorf("%s over a change = %q, want a refusal", c.tool, text)
+		}
+	}
+	if !send(agentmemory.SaveTool, save, "not an object").IsError {
+		t.Error("a write with a base that cannot be read went through")
+	}
+	if e, err := store.Get(t.Context(), "user", "tea"); err != nil || e.Hash != now {
+		t.Fatalf("the entry is %+v, %v, want it as it was", e, err)
+	}
+	if res := send(agentmemory.SaveTool, save, agentmemory.CallMeta{Base: now, Session: "s-1"}); res.IsError {
+		t.Fatalf("a save of what was shown = %+v", res.Content[0])
+	}
+	var last agentmemory.Change
+	for c, err := range store.Journal(t.Context(), 0) {
+		if err != nil {
+			t.Fatal(err)
+		}
+		last = c
+	}
+	if last.Session != "s-1" || last.Prev != now {
+		t.Fatalf("the journal's last record is %+v", last)
+	}
+	if res := send(agentmemory.ForgetTool, forget, agentmemory.CallMeta{}); res.IsError {
+		t.Fatalf("a forget with no base = %+v", res.Content[0])
 	}
 }

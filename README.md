@@ -387,6 +387,18 @@ replay claims with them, and each write's record under
 read-only say, is refused in the MCP server's words rather than the
 tool's. Nothing here decides whether a call may run; that is the host's.
 
+A host that shows its model a memory block reads the resource
+`memory://snapshot`, a `Snapshot` as JSON: each scope with its access and
+its entries whole, an archive without them. It renders the block itself,
+as it does over a store, so the budget, the place and the trust of the
+text stay the host's. With a write it may send, in the call's `_meta`
+under `CallMetaKey`, the hash of the entry as its model was shown it: a
+write over anything else is refused and the model told to read the entry
+again. The model sees no argument for it. In process a `memory_save` over
+a change lands and reports it (`WithRendered`); over the wire it does not
+land. The same `_meta` names the session the write is journaled under.
+A host that sends none has the tools without the condition.
+
 The command is in a module with a `replace`, which `go install
 pkg@version` refuses: build it from a checkout.
 

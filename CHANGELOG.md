@@ -8,9 +8,14 @@ versions may break the API.
 ## Unreleased
 
 - Added: the nested module `server`, a store's tools over MCP:
-  `server.New(name, version, store, scopes...)`, each scope `ReadWrite`,
-  `ReadOnly` or `AppendOnly` and an archive or not, and the command
+  `server.New(name, version, store, scopes...)`, each scope's
+  `Access` `ReadWrite`, `ReadOnly` or `AppendOnly`, an archive or not, and the command
   `agentmemory-mcp`, which serves a filestore over stdio. No new tool.
+- Added: `Snapshot`, a served store's scopes and entries as data, which
+  the server gives as the resource `SnapshotURI` for a host to render, and
+  `CallMeta`, what a host adds to a write under `CallMetaKey` in `_meta`:
+  the session it is journaled under, and the hash its model was shown, over
+  anything but which the write is refused.
 
 ## v0.0.15 - 2026-12-05
 
