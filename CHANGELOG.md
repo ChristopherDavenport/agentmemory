@@ -24,8 +24,9 @@ versions may break the API.
   as it was, so a writer of an older version is excluded as before.
 - Changed: filestore's lock timeout (`WithLockTimeout`) is how long one
   holder may keep the lock. A write waits on while the lock passes from
-  writer to writer, on every platform, and `ErrLocked` means a holder that
-  does not let go.
+  writer to writer, on every platform, for ten times the timeout at most.
+  `ErrLocked` means a holder that does not let go, or a store that busy, and
+  then names the store and the time.
 
 ## v0.0.15 - 2026-12-05
 

@@ -555,7 +555,8 @@ A writer that finds the lock held:
   released, its context is done, or one holder has kept it for the
   store's timeout (`DefaultLockTimeout`, 2 s), and then fails with
   `ErrLocked` naming the holder. A write holds the lock for one file
-  write; while it passes from writer to writer the wait goes on.
+  write; while it passes from writer to writer the wait goes on, to ten
+  timeouts in all.
 - MAY take over a *stale* lock: one whose `host` is this host and
   whose `pid` names no running process (a `pid` of zero or less is never
   stale). A lock from another host is never stale, because the writer

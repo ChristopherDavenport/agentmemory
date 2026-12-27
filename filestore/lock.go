@@ -14,9 +14,10 @@ import (
 )
 
 // ErrLocked is returned by a write when another process held the
-// store's lock for longer than the store waits. The error's message
-// names the holder; [Store.BreakLock] removes a lock the caller has
-// decided is stale.
+// store's lock for longer than the store waits, or others took it in
+// turn for ten times that; see [WithLockTimeout]. The error's message
+// names the holder, or the store and the time waited; [Store.BreakLock]
+// removes a lock the caller has decided is stale.
 var ErrLocked = errors.New("filestore: store is locked by another process")
 
 // LockInfo describes the holder of the store's lock.
@@ -29,8 +30,11 @@ type LockInfo struct {
 // DefaultLockTimeout is how long a write waits for one live holder to
 // release the lock before returning [ErrLocked]. A write holds the
 // lock for one file write, and while the lock passes from writer to writer
-// the wait goes on, until the context is done.
+// the wait goes on, [WithLockTimeout] says how long.
 const DefaultLockTimeout = 2 * time.Second
+
+// maxHolders is how many lock timeouts a write waits in all.
+const maxHolders = 10
 
 // A waiting writer sleeps between looks at the lock, from minLockWait
 // doubling up to maxLockWait.
@@ -56,8 +60,9 @@ const claimSuffix = ".taken-"
 // The returned function releases both.
 func (s *Store) acquire(ctx context.Context) (func(), error) {
 	s.mu.Lock()
-	endTurn := waitTurn(ctx, s.dir, s.lockTimeout)
-	release, err := acquireFile(ctx, s.lockPath(), s.lockTimeout)
+	start := time.Now()
+	endTurn := s.waitTurn(ctx)
+	release, err := acquireFile(ctx, s.lockPath(), s.lockTimeout, start)
 	if err != nil {
 		endTurn()
 		s.mu.Unlock()
@@ -70,7 +75,7 @@ func (s *Store) acquire(ctx context.Context) (func(), error) {
 	}, nil
 }
 
-func acquireFile(ctx context.Context, path string, timeout time.Duration) (func(), error) {
+func acquireFile(ctx context.Context, path string, timeout time.Duration, start time.Time) (func(), error) {
 	deadline := time.Now().Add(timeout)
 	wait := minLockWait
 	var last LockInfo
@@ -110,6 +115,9 @@ func acquireFile(ctx context.Context, path string, timeout time.Duration) (func(
 				return nil, fmt.Errorf("%w: %s (unreadable lock: %v)", ErrLocked, path, herr)
 			}
 			return nil, fmt.Errorf("%w: %s held by pid %d on %s since %s", ErrLocked, path, holder.PID, holder.Host, holder.Since.Format(time.RFC3339))
+		}
+		if waited := time.Since(start); waited > maxHolders*timeout {
+			return nil, fmt.Errorf("%w: others have taken the lock of %s in turn for %s, now pid %d on %s", ErrLocked, filepath.Dir(path), waited.Round(time.Millisecond), last.PID, last.Host)
 		}
 		select {
 		case <-ctx.Done():

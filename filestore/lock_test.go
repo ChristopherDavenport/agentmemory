@@ -310,3 +310,20 @@ func TestBusyWritersLoseNoPut(t *testing.T) {
 		t.Error(err)
 	}
 }
+
+// A write that others keep ahead of, each letting go in time, fails after ten
+// lock timeouts, naming the store and the time, and not before.
+func TestAWriteDoesNotWaitForABurstsEnd(t *testing.T) {
+	dir := t.TempDir()
+	plantStaleLock(t, dir, os.Getpid()) // a live holder's
+	path := filepath.Join(dir, lockName)
+	_, err := acquireFile(t.Context(), path, time.Hour, time.Now().Add(-11*time.Hour))
+	if !errors.Is(err, ErrLocked) || !strings.Contains(err.Error(), dir+" in turn for 11h") {
+		t.Errorf("after eleven timeouts err = %v, want ErrLocked naming the store and the time", err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Millisecond)
+	defer cancel()
+	if _, err := acquireFile(ctx, path, time.Hour, time.Now().Add(-9*time.Hour)); !errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("after nine timeouts err = %v, want it waiting", err)
+	}
+}

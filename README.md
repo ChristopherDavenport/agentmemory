@@ -346,8 +346,8 @@ memory/
 
 Writes are atomic and serialised by a lock file that names its
 holder, is taken over when the holder is dead on the same host, and is
-waited for only so long as one holder may keep it (`ErrLocked`,
-`LockHolder`, `BreakLock`); where the platform has `flock(2)` the writers
+waited for only so long as one holder may keep it, and ten times that in
+all (`ErrLocked`, `LockHolder`, `BreakLock`); where the platform has `flock(2)` the writers
 take turns, so a busy one does not starve the rest. The
 takeover is exclusive: one writer of the several that find a dead
 holder's lock removes it, so no two writers hold the store and take the

@@ -2,10 +2,7 @@
 
 package filestore
 
-import (
-	"context"
-	"time"
-)
+import "context"
 
 // waitTurn queues nobody where the standard library has no flock.
-func waitTurn(context.Context, string, time.Duration) func() { return func() {} }
+func (s *Store) waitTurn(context.Context) func() { return func() {} }
