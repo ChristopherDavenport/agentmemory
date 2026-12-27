@@ -5,6 +5,13 @@ All user-visible changes to this library. The format follows
 uses [Semantic Versioning](https://semver.org/); before v1.0.0 minor
 versions may break the API.
 
+## Unreleased
+
+- Added: the nested module `server`, a store's tools over MCP:
+  `server.New(name, version, store, scopes...)`, each scope `ReadWrite`,
+  `ReadOnly` or `AppendOnly` and an archive or not, and the command
+  `agentmemory-mcp`, which serves a filestore over stdio. No new tool.
+
 ## v0.0.15 - 2026-12-05
 
 - Dependencies: requires agenttool v0.0.32, up from v0.0.28,

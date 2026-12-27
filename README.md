@@ -17,6 +17,8 @@ the loop is never imported here.
   package and the standard library.
 - `sqlite` is a nested module on `modernc.org/sqlite` with full-text
   search.
+- `server` is a nested module that serves a store's tools over MCP, and
+  the command `agentmemory-mcp`.
 - `storetest` is the conformance suite every store passes.
 
 The contract, in terms a program in any language can implement, is
@@ -31,6 +33,7 @@ filestore format, `docs/filestore-format.md`, is its Annex A.
 ```sh
 go get github.com/ChristopherDavenport/agentmemory
 go get github.com/ChristopherDavenport/agentmemory/sqlite   # optional
+go get github.com/ChristopherDavenport/agentmemory/server   # optional
 ```
 
 Go 1.25 or later; the `sqlite` module needs Go 1.26 or later.
@@ -364,6 +367,28 @@ test holds the package to the document's examples. `sqlite.Open(path)`
 keeps the same rows and the same journal lines in one database and
 searches an FTS5 index in relevance order. `NewMemStore()` is the
 in-memory store. All three pass `storetest.Run`.
+
+## Over MCP
+
+`server.New(name, version, store, scopes...)` is an MCP server of the
+store's tools, and the command serves a `filestore` over stdio:
+
+```sh
+agentmemory-mcp -dir ~/.memory -scope user -scope rules=ro -scope user-archive=append,archive
+```
+
+The scopes and what may be done in each are fixed at the start: `rw`,
+`ro` (`memory_search` and `memory_read` alone) and `append`
+(`memory_insert` beside them: an entry is added and never changed or
+removed). `archive` marks a scope a host searches and does not show. The
+tools cross as they are in process, their schemas, annotations, flow and
+replay claims with them, and each write's record under
+`agentmemory:write`. A call the schema refuses, one naming a scope that is
+read-only say, is refused in the MCP server's words rather than the
+tool's. Nothing here decides whether a call may run; that is the host's.
+
+The command is in a module with a `replace`, which `go install
+pkg@version` refuses: build it from a checkout.
 
 ## Development
 

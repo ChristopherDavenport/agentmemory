@@ -20,6 +20,9 @@ manifest for the session's provenance. The design is in
   imports the root package and the standard library alone; a test
   enforces it.
 - `sqlite` is a nested module on `modernc.org/sqlite`.
+- `server` is a nested module on agenttool's `mcpserver` and the MCP SDK:
+  the tools over MCP, and the command `agentmemory-mcp`. It holds the
+  store; what a model is shown, trust and permission are the host's.
 - `agentturn` is never imported except as a test dependency of the
   tools' integration test.
 
@@ -42,7 +45,7 @@ manifest for the session's provenance. The design is in
 
 Mirror `../agenttool`: a `Makefile` with `build`, `deps`, `test`,
 `vet`, `fmt`, `tidy`, `tidy-check`, `lint`, `vuln`, `check` and
-`release` targets, a `SUBMODULES` list (`sqlite`), the same CI shape,
+`release` targets, a `SUBMODULES` list (`sqlite`, `server`), the same CI shape,
 a `CHANGELOG.md` in Keep a Changelog form, annotated `v*` tags. `make
 check` must pass before any commit.
 
