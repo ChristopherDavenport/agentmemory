@@ -17,6 +17,8 @@ the loop is never imported here.
   package and the standard library.
 - `sqlite` is a nested module on `modernc.org/sqlite` with full-text
   search.
+- `server` is a nested module that serves a store's tools over MCP, and
+  the command `agentmemory-mcp`.
 - `storetest` is the conformance suite every store passes.
 
 The contract, in terms a program in any language can implement, is
@@ -31,6 +33,7 @@ filestore format, `docs/filestore-format.md`, is its Annex A.
 ```sh
 go get github.com/ChristopherDavenport/agentmemory
 go get github.com/ChristopherDavenport/agentmemory/sqlite   # optional
+go get github.com/ChristopherDavenport/agentmemory/server   # optional
 ```
 
 Go 1.25 or later; the `sqlite` module needs Go 1.26 or later.
@@ -343,7 +346,9 @@ memory/
 
 Writes are atomic and serialised by a lock file that names its
 holder, is taken over when the holder is dead on the same host, and is
-waited for only so long (`ErrLocked`, `LockHolder`, `BreakLock`). The
+waited for only so long as one holder may keep it, and ten times that in
+all (`ErrLocked`, `LockHolder`, `BreakLock`); where the platform has `flock(2)` the writers
+take turns, so a busy one does not starve the rest. The
 takeover is exclusive: one writer of the several that find a dead
 holder's lock removes it, so no two writers hold the store and take the
 same sequence number.
@@ -364,6 +369,69 @@ test holds the package to the document's examples. `sqlite.Open(path)`
 keeps the same rows and the same journal lines in one database and
 searches an FTS5 index in relevance order. `NewMemStore()` is the
 in-memory store. All three pass `storetest.Run`.
+
+## Over MCP
+
+`server.New(name, version, store, scopes...)` is an MCP server of the
+store's tools, and the command serves a `filestore` over stdio:
+
+```sh
+agentmemory-mcp -dir ~/.memory -scope user -scope rules=ro -scope user-archive=append,archive
+```
+
+The scopes and what may be done in each are fixed at the start: `rw`,
+`ro` (`memory_search` and `memory_read` alone) and `append`
+(`memory_insert` beside them: an entry is added and never changed or
+removed). `archive` marks a scope a host searches and does not show. The
+tools cross as they are in process, their schemas, annotations, flow and
+replay claims with them, and each write's record under
+`agentmemory:write`. The record and the claims are the server's word, so a
+client that is agenttool's `mcpclient` takes neither unasked. A host asks for
+them of a server it started or trusts:
+
+```go
+remote, err := mcpclient.Connect(ctx, transport,
+	mcpclient.WithRecords(agentmemory.WriteNS), // which write was the conversation's own
+	mcpclient.WithClaims(),                     // the flow and replay of each tool
+)
+```
+
+Without the first a write leaves no `agentmemory:write` record in the
+session, and the host cannot tell its own write from another's. Without the
+second `memory_search` counts as a tool that sends and whose replay is
+unknown, where in process it neither sends nor changes anything. A call the schema refuses, one naming a scope that is
+read-only say, is refused in the MCP server's words rather than the
+tool's. Nothing here decides whether a call may run; that is the host's.
+
+A host that shows its model a memory block reads the resource
+`memory://snapshot`, a `Snapshot` as JSON: each scope with its access and
+its entries whole, an archive without them. It renders the block itself,
+as it does over a store, so the budget, the place and the trust of the
+text stay the host's. With a write it may send, in the call's `_meta`
+under `CallMetaKey`, the hash of the entry as its model was shown it: a
+write over anything else is refused and the model told to read the entry
+again. The model sees no argument for it. In process a `memory_save` over
+a change lands and reports it (`WithRendered`); over the wire it does not
+land. The same `_meta` names the session the write is journaled under. The
+host puts a `CallMeta` on a call's context with `WithCallMeta`, and its
+client's sending middleware puts what `CallMetaFrom` finds there under
+`CallMetaKey`.
+A host that sends none has the tools without the condition. A save of an
+entry the model was not shown, for one the budget left out or another agent
+has just made, carries no condition: it replaces what is there, as it does in
+process, so a model that means to add to such an entry reads it first. The
+in-process tool says in its result that the entry was not shown, or that it
+changed since; the served one is not told what the block held and says
+neither.
+
+What a served store does not give: its journal (`Journal`, `LastSeq`), so no
+`LostUpdates` and no background pass that resumes from a cursor or
+consolidates what sessions wrote; a `Get` for the host, which has the
+snapshot; and the names in an archive, which `memory_search` alone reaches.
+A host that needs one of them opens the store itself.
+
+The command is in a module with a `replace`, which `go install
+pkg@version` refuses: build it from a checkout.
 
 ## Development
 

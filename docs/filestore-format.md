@@ -552,10 +552,11 @@ because a new holder has created but not yet written it, is left alone.
 A writer that finds the lock held:
 
 - waits, polling from 1 ms and doubling to 50 ms, until the lock is
-  released, its context is done, or the store's timeout passes
-  (`DefaultLockTimeout`, 2 s), and then fails with `ErrLocked` naming
-  the holder. A write holds the lock for one file write, so the wait is
-  for a burst of writers, not a session.
+  released, its context is done, or one holder has kept it for the
+  store's timeout (`DefaultLockTimeout`, 2 s), and then fails with
+  `ErrLocked` naming the holder. A write holds the lock for one file
+  write; while it passes from writer to writer the wait goes on, to ten
+  timeouts in all.
 - MAY take over a *stale* lock: one whose `host` is this host and
   whose `pid` names no running process (a `pid` of zero or less is never
   stale). A lock from another host is never stale, because the writer
@@ -588,8 +589,11 @@ over: writes fail with `ErrLocked` naming the dead holder until
 `BreakLock`, which removes `.lock` and every `.lock.taken-*`.
 
 The reference also holds an in-process mutex ahead of the file, so two
-handles in one process do not spin on each other. That is not part of
-the format.
+writes of one handle do not spin on each other, and, where the platform
+has it, takes turns with an `flock(2)` on the root directory, so a writer
+that has just released the lock does not take it again ahead of those
+that wait. Neither is part of the format: a writer that knows only the
+lock file is excluded by it as before.
 
 ## The cursor
 

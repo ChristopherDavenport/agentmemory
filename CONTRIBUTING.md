@@ -31,9 +31,9 @@ The root module depends on `openresponses`, `agenttool` and the
 standard library only, and `filestore` and `storetest` on the root
 package and the standard library only; `make deps` and a test fail if
 anything else creeps in. `agentturn` is a test dependency of the
-tools' integration test and never a build dependency. `sqlite` is a
-nested module listed under `SUBMODULES` in the Makefile; a bare `go
-test ./...` at the root does not cover it, the Makefile targets do.
+tools' integration test and never a build dependency. `sqlite` and
+`server` are nested modules listed under `SUBMODULES` in the Makefile; a bare `go
+test ./...` at the root does not cover them, the Makefile targets do.
 
 Every `Store` passes `storetest.Run`; a new store adds a test that
 runs it. `Render` has golden fixtures under `testdata/render/`;
@@ -56,9 +56,9 @@ commit. With the changelog's *Unreleased* section written:
 make release VERSION=v0.1.0
 ```
 
-sets the root requirement in `sqlite` to the version, dates the
-changelog, runs `make check`, commits, tags `v0.1.0` and
-`sqlite/v0.1.0` with the changelog section as the message, and pushes.
+sets the root requirement in `sqlite` and `server` to the version, dates the
+changelog, runs `make check`, commits, tags `v0.1.0`,
+`sqlite/v0.1.0` and `server/v0.1.0` with the changelog section as the message, and pushes.
 The nested `go.mod` requires a released root next to a `replace`
 directive to the tree, so consumers fetch the version and the checkout
 builds against the working tree. The release workflow publishes a

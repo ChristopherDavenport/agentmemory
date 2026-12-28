@@ -5,6 +5,31 @@ All user-visible changes to this library. The format follows
 uses [Semantic Versioning](https://semver.org/); before v1.0.0 minor
 versions may break the API.
 
+## Unreleased
+
+- Added: the nested module `server`, a store's tools over MCP:
+  `server.New(name, version, store, scopes...)`, each scope's
+  `Access` `ReadWrite`, `ReadOnly` or `AppendOnly`, an archive or not, and the command
+  `agentmemory-mcp`, which serves a filestore over stdio. No new tool.
+- Added: `Snapshot`, a served store's scopes and entries as data, which
+  the server gives as the resource `SnapshotURI` for a host to render, and
+  `CallMeta`, what a host adds to a write under `CallMetaKey` in `_meta`:
+  the session it is journaled under, and the hash its model was shown, over
+  anything but which the write is refused. `WithCallMeta` and `CallMetaFrom`
+  carry it on a call's context, for the client that sends it.
+- Fixed: filestore writers in several processes take turns, by an flock(2)
+  on the store's directory where the platform has one. The one that had just
+  written took the lock again while the others slept, and of eight writers
+  that did not pause one put in six failed with `ErrLocked`. The lock file is
+  as it was, so a writer of an older version is excluded as before.
+- Changed: filestore's lock timeout (`WithLockTimeout`) is how long one
+  holder may keep the lock. A write waits on while the lock passes from
+  writer to writer, on every platform, for ten times the timeout at most.
+  `ErrLocked` means a holder that does not let go, or a store that busy, and
+  then names the store and the time.
+- Dependencies: `server` requires agenttool, `mcpclient` and `mcpserver`
+  v0.0.51.
+
 ## v0.0.15 - 2026-12-05
 
 - Dependencies: requires agenttool v0.0.32, up from v0.0.28,

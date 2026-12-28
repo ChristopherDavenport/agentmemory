@@ -43,6 +43,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/ChristopherDavenport/agentmemory"
@@ -60,6 +61,8 @@ type Store struct {
 	// mu serialises this process's writers before the lock file does,
 	// so two handles in one process do not spin on each other.
 	mu sync.Mutex
+	// queued is set while a wait for a turn stands, see waitTurn.
+	queued atomic.Bool
 }
 
 // Option configures [Open].
@@ -71,8 +74,11 @@ func WithMaxEntryBytes(n int) Option {
 	return func(s *Store) { s.max = n }
 }
 
-// WithLockTimeout sets how long a write waits for a live holder of the
-// lock; the default is [DefaultLockTimeout].
+// WithLockTimeout sets how long a write waits for one live holder of the
+// lock; the default is [DefaultLockTimeout]. While the lock passes from
+// writer to writer the write waits on, for ten times that at most, and then
+// fails with [ErrLocked] too. Writes through one Store wait for each other
+// before that.
 func WithLockTimeout(d time.Duration) Option {
 	return func(s *Store) { s.lockTimeout = d }
 }

@@ -281,3 +281,49 @@ func TestTakeoverIsExclusive(t *testing.T) {
 		}
 	}
 }
+
+// Eight writers that never pause, each a handle of its own as a process
+// would have, lose no put: a writer that has just written does not keep the
+// others from the lock until they give up.
+func TestBusyWritersLoseNoPut(t *testing.T) {
+	const writers, puts = 8, 12
+	dir := t.TempDir()
+	errs := make(chan error, writers*puts)
+	var wg sync.WaitGroup
+	for w := range writers {
+		wg.Go(func() {
+			s, err := Open(dir)
+			if err != nil {
+				errs <- err
+				return
+			}
+			for i := range puts {
+				if _, err := s.Put(t.Context(), agentmemory.Entry{Scope: "user", Name: fmt.Sprintf("w-%d", w), Content: fmt.Sprint(i)}); err != nil {
+					errs <- fmt.Errorf("writer %d, put %d: %w", w, i, err)
+				}
+			}
+		})
+	}
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		t.Error(err)
+	}
+}
+
+// A write that others keep ahead of, each letting go in time, fails after ten
+// lock timeouts, naming the store and the time, and not before.
+func TestAWriteDoesNotWaitForABurstsEnd(t *testing.T) {
+	dir := t.TempDir()
+	plantStaleLock(t, dir, os.Getpid()) // a live holder's
+	path := filepath.Join(dir, lockName)
+	_, err := acquireFile(t.Context(), path, time.Hour, time.Now().Add(-11*time.Hour))
+	if !errors.Is(err, ErrLocked) || !strings.Contains(err.Error(), dir+" in turn for 11h") {
+		t.Errorf("after eleven timeouts err = %v, want ErrLocked naming the store and the time", err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Millisecond)
+	defer cancel()
+	if _, err := acquireFile(ctx, path, time.Hour, time.Now().Add(-9*time.Hour)); !errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("after nine timeouts err = %v, want it waiting", err)
+	}
+}
