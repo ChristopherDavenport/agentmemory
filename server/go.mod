@@ -4,9 +4,9 @@ go 1.25.0
 
 require (
 	github.com/ChristopherDavenport/agentmemory v0.0.15
-	github.com/ChristopherDavenport/agenttool v0.0.50
-	github.com/ChristopherDavenport/agenttool/mcpclient v0.0.50
-	github.com/ChristopherDavenport/agenttool/mcpserver v0.0.50
+	github.com/ChristopherDavenport/agenttool v0.0.51
+	github.com/ChristopherDavenport/agenttool/mcpclient v0.0.51
+	github.com/ChristopherDavenport/agenttool/mcpserver v0.0.51
 	github.com/modelcontextprotocol/go-sdk v1.8.0
 )
 

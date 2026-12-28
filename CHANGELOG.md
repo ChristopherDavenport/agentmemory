@@ -27,6 +27,8 @@ versions may break the API.
   writer to writer, on every platform, for ten times the timeout at most.
   `ErrLocked` means a holder that does not let go, or a store that busy, and
   then names the store and the time.
+- Dependencies: `server` requires agenttool, `mcpclient` and `mcpserver`
+  v0.0.51.
 
 ## v0.0.15 - 2026-12-05
 

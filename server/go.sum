@@ -1,9 +1,9 @@
-github.com/ChristopherDavenport/agenttool v0.0.50 h1:URQNkAr+iJNOPuZLANeN8l+0MKnfP2MgeSDHyG8qy+A=
-github.com/ChristopherDavenport/agenttool v0.0.50/go.mod h1:1WlPeLpFgYhIAOqOfEGucI5OiCsxv0EnFvRNgfr19oQ=
-github.com/ChristopherDavenport/agenttool/mcpclient v0.0.50 h1:rQu9bxZeR6H0vENzinKeNgB8WXrNalDjhzQ/qWODppg=
-github.com/ChristopherDavenport/agenttool/mcpclient v0.0.50/go.mod h1:TU7darMOAT150ZSoltrjOsdgRPcO4Q3AJGTvNnCrHjw=
-github.com/ChristopherDavenport/agenttool/mcpserver v0.0.50 h1:IwnBu1Dlwp7mSewtQpyjM/p7tInOwgHusgQgHtHniN0=
-github.com/ChristopherDavenport/agenttool/mcpserver v0.0.50/go.mod h1:CzxETouCwPkQ8syHiWg4c9JXT5xKJwehhserACtwb6w=
+github.com/ChristopherDavenport/agenttool v0.0.51 h1:KGB6AsSbHKy6ZWEqJoAQciPQuiYoMYLrIVA3G0cILYU=
+github.com/ChristopherDavenport/agenttool v0.0.51/go.mod h1:1WlPeLpFgYhIAOqOfEGucI5OiCsxv0EnFvRNgfr19oQ=
+github.com/ChristopherDavenport/agenttool/mcpclient v0.0.51 h1:v5BF55wUfYgRZLGfv33QdT9oxo7iVK7AYJosOQzaoLg=
+github.com/ChristopherDavenport/agenttool/mcpclient v0.0.51/go.mod h1:TbhJHWAUX6dn4GzB1c3FyjHRFKAHXH6XHFJEkjmSASA=
+github.com/ChristopherDavenport/agenttool/mcpserver v0.0.51 h1:sNXSqvT8fa1F8XxZzpCAyyzCsCDjuKA+pr5+Vm2/T3U=
+github.com/ChristopherDavenport/agenttool/mcpserver v0.0.51/go.mod h1:5CEKQ5ajTW2/wxmwWIb+K5Yzh0URXighEHRy34Olmng=
 github.com/ChristopherDavenport/agentturn v0.0.45 h1:OjBpk+lghA7cKGT2l6QH2uHmuiiv3AfP7Xi4SUjoJ8g=
 github.com/ChristopherDavenport/agentturn v0.0.45/go.mod h1:jzJ+hd3YT+x5KEov+oRAcRgaeIgf7QUwSOqtHhOL758=
 github.com/ChristopherDavenport/openresponses v0.0.26 h1:x+hJTMoxVXCt10dJrNqzyufUsoTZcvGfks3sROhNlr4=
