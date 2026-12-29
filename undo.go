@@ -23,10 +23,10 @@ type Undone struct {
 	// Changes are the records of the undo's own writes: an entry put back
 	// as it was before the batch, or a tombstone for one the batch created.
 	Changes []Change
-	// Left names the entries that were not put back, as "scope/name", of
-	// the batch and of the later ones passed over for it: something else
-	// wrote them since, or what they held before cannot be read from the
-	// journal.
+	// Left names the entries of the batch that were not put back, as
+	// "scope/name": something else wrote them since, or what they held
+	// before cannot be read from the journal. When no batch was taken back
+	// it names those of every batch there is, which is why none was.
 	Left []string
 }
 
@@ -51,21 +51,21 @@ type Undone struct {
 func Undo(ctx context.Context, s Store, prefix string) (Undone, error) {
 	batches, err := readBatches(ctx, s, prefix)
 	u := undoer{s: s, now: map[ownKey]*Entry{}}
-	var out Undone
+	var passed []string
 	for _, b := range batches {
 		todo, left, gerr := u.todo(ctx, b)
 		if gerr != nil {
 			return Undone{}, errors.Join(gerr, err)
 		}
-		for _, name := range left {
-			if !slices.Contains(out.Left, name) {
-				out.Left = append(out.Left, name)
-			}
-		}
 		if len(todo) == 0 {
+			for _, name := range left {
+				if !slices.Contains(passed, name) {
+					passed = append(passed, name)
+				}
+			}
 			continue
 		}
-		out.Batch, out.At = b.id, b.at
+		out := Undone{Batch: b.id, At: b.at, Left: left}
 		wctx := WithBatch(ctx, undoBatch+b.id)
 		for _, w := range todo {
 			c, werr := w.revert(wctx, s)
@@ -80,7 +80,7 @@ func Undo(ctx context.Context, s Store, prefix string) (Undone, error) {
 		}
 		return out, err
 	}
-	return out, err
+	return Undone{Left: passed}, err
 }
 
 func (k ownKey) String() string { return string(k.scope) + "/" + k.name }
