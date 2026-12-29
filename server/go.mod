@@ -1,17 +1,17 @@
 module github.com/ChristopherDavenport/agentmemory/server
 
-go 1.25.0
+go 1.26.0
 
 require (
 	github.com/ChristopherDavenport/agentmemory v0.0.16
-	github.com/ChristopherDavenport/agenttool v0.0.51
-	github.com/ChristopherDavenport/agenttool/mcpclient v0.0.51
-	github.com/ChristopherDavenport/agenttool/mcpserver v0.0.51
+	github.com/ChristopherDavenport/agenttool v0.0.52
+	github.com/ChristopherDavenport/agenttool/mcpclient v0.0.52
+	github.com/ChristopherDavenport/agenttool/mcpserver v0.0.52
 	github.com/modelcontextprotocol/go-sdk v1.8.0
 )
 
 require (
-	github.com/ChristopherDavenport/openresponses v0.0.27 // indirect
+	github.com/ChristopherDavenport/openresponses v0.0.28 // indirect
 	github.com/google/jsonschema-go v0.4.3 // indirect
 	github.com/segmentio/asm v1.1.3 // indirect
 	github.com/segmentio/encoding v0.5.4 // indirect
