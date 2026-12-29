@@ -1,9 +1,9 @@
-github.com/ChristopherDavenport/agenttool v0.0.32 h1:MzG5IY9aR1VSaKKd0SaQD/saRSYW+uiUGskjN5cf1As=
-github.com/ChristopherDavenport/agenttool v0.0.32/go.mod h1:JJN6Iv9kELMzE1uM17xjrSAx/NIw2JvsdA0ZnX4Ld+U=
-github.com/ChristopherDavenport/agentturn v0.0.45 h1:OjBpk+lghA7cKGT2l6QH2uHmuiiv3AfP7Xi4SUjoJ8g=
-github.com/ChristopherDavenport/agentturn v0.0.45/go.mod h1:jzJ+hd3YT+x5KEov+oRAcRgaeIgf7QUwSOqtHhOL758=
-github.com/ChristopherDavenport/openresponses v0.0.22 h1:8yhD3cgAtl9qxqNlSubwabFJu5gXcG/5UWFBa8gk1KM=
-github.com/ChristopherDavenport/openresponses v0.0.22/go.mod h1:oZT6GCySXw3+vL5LzrJrRI5qagBumqvwDZdp6Kr++a8=
+github.com/ChristopherDavenport/agenttool v0.0.51 h1:KGB6AsSbHKy6ZWEqJoAQciPQuiYoMYLrIVA3G0cILYU=
+github.com/ChristopherDavenport/agenttool v0.0.51/go.mod h1:1WlPeLpFgYhIAOqOfEGucI5OiCsxv0EnFvRNgfr19oQ=
+github.com/ChristopherDavenport/agentturn v0.0.67 h1:lrE+9SAHSMScQqtouYJFeBnEtmvuFKp5jmbfadhAcFo=
+github.com/ChristopherDavenport/agentturn v0.0.67/go.mod h1:NH/4Ilog58aCIARo8Z1AoMbf6nWE1xN7EaF/GiC/NCA=
+github.com/ChristopherDavenport/openresponses v0.0.27 h1:FkZprJqp745qupMn5puj3LB71amkOB6IpBwCSA+3eXM=
+github.com/ChristopherDavenport/openresponses v0.0.27/go.mod h1:oZT6GCySXw3+vL5LzrJrRI5qagBumqvwDZdp6Kr++a8=
 github.com/dustin/go-humanize v1.1.0 h1:dbKTrvD0klcbBV/h4AWJdMuZogJACoMlvWIWZ5b2xWg=
 github.com/dustin/go-humanize v1.1.0/go.mod h1:hc1CvRkJMsgxqjmjMQF3QNRAZBwY8AXBAzKYoSX9sFI=
 github.com/google/pprof v0.0.0-20261016150608-1facf8f91b50 h1:PlNWJRxu5APSV0pWqfIsZ0qt9OOGHSWfZQ4zvx+WgWs=

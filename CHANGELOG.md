@@ -5,6 +5,12 @@ All user-visible changes to this library. The format follows
 uses [Semantic Versioning](https://semver.org/); before v1.0.0 minor
 versions may break the API.
 
+## Unreleased
+
+- Dependencies: agenttool v0.0.51, up from v0.0.32, openresponses v0.0.27,
+  up from v0.0.22, and agentturn v0.0.67, up from v0.0.45 (a test's
+  dependency). `server` and `sqlite` follow.
+
 ## v0.0.16 - 2026-12-27
 
 - Added: the nested module `server`, a store's tools over MCP:

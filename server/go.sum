@@ -4,10 +4,10 @@ github.com/ChristopherDavenport/agenttool/mcpclient v0.0.51 h1:v5BF55wUfYgRZLGfv
 github.com/ChristopherDavenport/agenttool/mcpclient v0.0.51/go.mod h1:TbhJHWAUX6dn4GzB1c3FyjHRFKAHXH6XHFJEkjmSASA=
 github.com/ChristopherDavenport/agenttool/mcpserver v0.0.51 h1:sNXSqvT8fa1F8XxZzpCAyyzCsCDjuKA+pr5+Vm2/T3U=
 github.com/ChristopherDavenport/agenttool/mcpserver v0.0.51/go.mod h1:5CEKQ5ajTW2/wxmwWIb+K5Yzh0URXighEHRy34Olmng=
-github.com/ChristopherDavenport/agentturn v0.0.45 h1:OjBpk+lghA7cKGT2l6QH2uHmuiiv3AfP7Xi4SUjoJ8g=
-github.com/ChristopherDavenport/agentturn v0.0.45/go.mod h1:jzJ+hd3YT+x5KEov+oRAcRgaeIgf7QUwSOqtHhOL758=
-github.com/ChristopherDavenport/openresponses v0.0.26 h1:x+hJTMoxVXCt10dJrNqzyufUsoTZcvGfks3sROhNlr4=
-github.com/ChristopherDavenport/openresponses v0.0.26/go.mod h1:oZT6GCySXw3+vL5LzrJrRI5qagBumqvwDZdp6Kr++a8=
+github.com/ChristopherDavenport/agentturn v0.0.67 h1:lrE+9SAHSMScQqtouYJFeBnEtmvuFKp5jmbfadhAcFo=
+github.com/ChristopherDavenport/agentturn v0.0.67/go.mod h1:NH/4Ilog58aCIARo8Z1AoMbf6nWE1xN7EaF/GiC/NCA=
+github.com/ChristopherDavenport/openresponses v0.0.27 h1:FkZprJqp745qupMn5puj3LB71amkOB6IpBwCSA+3eXM=
+github.com/ChristopherDavenport/openresponses v0.0.27/go.mod h1:oZT6GCySXw3+vL5LzrJrRI5qagBumqvwDZdp6Kr++a8=
 github.com/golang-jwt/jwt/v5 v5.3.1 h1:kYf81DTWFe7t+1VvL7eS+jKFVWaUnK9cB1qbwn63YCY=
 github.com/golang-jwt/jwt/v5 v5.3.1/go.mod h1:fxCRLWMO43lRc8nhHWY6LGqRcf+1gQWArsqaEUEa5bE=
 github.com/google/go-cmp v0.7.0 h1:wk8382ETsv4JYUZwIsn6YpYiWiBsYLSJiTsyBybVuN8=
