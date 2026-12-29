@@ -37,6 +37,8 @@ versions may break the API.
   that user's own file. So `-shared` lets other users into the directory,
   to the names in it and to files a person or a checkout put there; what the
   store writes itself, entries and journal, no other user reads.
+- Fixed: `agentmemory-mcp` names its version to a client (`serverInfo`), where
+  it was empty.
 
 ## v0.0.17 - 2026-12-28
 

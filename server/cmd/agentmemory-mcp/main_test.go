@@ -115,3 +115,23 @@ func TestTheCommandRefusesBadArguments(t *testing.T) {
 	}
 	serve(t, func(*mcpclient.Remote) {}, "-dir", open, "-shared", "-scope", "user")
 }
+
+// A client sees which version of the command serves it.
+func TestTheCommandNamesItsVersion(t *testing.T) {
+	st, ct := sdk.NewInMemoryTransports()
+	done := make(chan error, 1)
+	go func() {
+		done <- run(t.Context(), []string{"-dir", filepath.Join(t.TempDir(), "memory"), "-scope", "user"}, st)
+	}()
+	client, err := sdk.NewClient(&sdk.Implementation{Name: "test", Version: "1"}, nil).Connect(t.Context(), ct, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info := client.InitializeResult().ServerInfo; info.Name != "agentmemory" || info.Version == "" {
+		t.Errorf("serverInfo = %+v, want a version", info)
+	}
+	if err := client.Close(); err != nil {
+		t.Fatal(err)
+	}
+	<-done
+}

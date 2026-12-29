@@ -24,6 +24,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"runtime"
+	"runtime/debug"
 	"syscall"
 
 	"github.com/ChristopherDavenport/agentmemory"
@@ -80,11 +81,20 @@ func run(ctx context.Context, args []string, t sdk.Transport) error {
 	if _, err := store.Reconcile(ctx); err != nil {
 		return err
 	}
-	s, err := server.New("agentmemory", "", store, scopes...)
+	s, err := server.New("agentmemory", version(), store, scopes...)
 	if err != nil {
 		return err
 	}
 	return s.Run(ctx, t)
+}
+
+// version is the module version the command was built at, "(devel)" for a build
+// from a working tree.
+func version() string {
+	if info, ok := debug.ReadBuildInfo(); ok && info.Main.Version != "" {
+		return info.Main.Version
+	}
+	return "(devel)"
 }
 
 // private makes the store's directory for its owner alone when there is
