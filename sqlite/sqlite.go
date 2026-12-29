@@ -421,7 +421,7 @@ func (s *Store) Put(ctx context.Context, e agentmemory.Entry, opts ...agentmemor
 		replaced = stored.Hash
 	}
 	c, err := record(ctx, tx, agentmemory.Change{Entry: e, Prev: o.BaseFor(stored), Replaced: replaced,
-		Session: agentmemory.SessionFrom(ctx), At: now})
+		Session: agentmemory.SessionFrom(ctx), Batch: agentmemory.BatchFrom(ctx), At: now})
 	if err != nil {
 		return nil, err
 	}
@@ -464,7 +464,7 @@ func (s *Store) Forget(ctx context.Context, scope agentmemory.Scope, name string
 	e.Deleted = true
 	e.Updated = now
 	c, err := record(ctx, tx, agentmemory.Change{Entry: e, Prev: stored.Hash, Replaced: stored.Hash,
-		Session: agentmemory.SessionFrom(ctx), At: now})
+		Session: agentmemory.SessionFrom(ctx), Batch: agentmemory.BatchFrom(ctx), At: now})
 	if err != nil {
 		return nil, err
 	}

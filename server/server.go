@@ -7,7 +7,8 @@
 // Beside the tools it gives [agentmemory.Snapshot], the scopes' entries as
 // data, as the resource [agentmemory.SnapshotURI], for a host that shows
 // its model a memory block, and it holds a write to what the host says the
-// model was shown, [agentmemory.CallMeta].
+// model was shown, [agentmemory.CallMeta]. A client that is no such host has
+// the server's instructions to show.
 //
 // The server holds the store and nothing else. Which of its text a model
 // is shown, whether that text is trusted, and whether a call may run are
@@ -63,6 +64,11 @@ func (s Scope) check() error {
 	return nil
 }
 
+// inserts says that memory_insert adds to the scope.
+func (s Scope) inserts() bool {
+	return s.Access == agentmemory.AppendOnly || s.Access == agentmemory.ReadWrite && s.Archive
+}
+
 // New returns an MCP server of store's tools over scopes: the tools
 // [agentmemory.Tools] builds, memory_read always among them, since a
 // server cannot tell whether its host shows an entry's content. A tool no
@@ -70,12 +76,21 @@ func (s Scope) check() error {
 // allow refuses the scope, by its schema and in its description. The
 // refusal is the schema check's, which names the scopes there are: an MCP
 // server checks a call's arguments before the tool sees them.
+//
+// For a client that shows its model a server's instructions, they say how
+// to use the tools and list the entries there are now, names and
+// descriptions in at most 4 KiB. New reads the store for them, so a host
+// that serves many sessions for a long time makes a server for each.
 func New(name, version string, store agentmemory.Store, scopes ...Scope) (*sdk.Server, error) {
 	tools, err := tools(store, scopes)
 	if err != nil {
 		return nil, fmt.Errorf("agentmemory server: %w", err)
 	}
-	s, err := mcpserver.NewServer(name, version, tools...)
+	words, err := instructions(context.Background(), store, scopes)
+	if err != nil {
+		return nil, fmt.Errorf("agentmemory server: %w", err)
+	}
+	s, err := mcpserver.Options{Instructions: words}.NewServer(name, version, tools...)
 	if err != nil {
 		return nil, err
 	}
@@ -118,7 +133,7 @@ func tools(store agentmemory.Store, scopes []Scope) ([]agenttool.Tool, error) {
 	if len(scopes) == 0 {
 		return nil, errors.New("no scopes")
 	}
-	var write, read, insert []agentmemory.Scope
+	var write, read, insert, archive []agentmemory.Scope
 	seen := map[agentmemory.Scope]bool{}
 	for _, s := range scopes {
 		if err := s.check(); err != nil {
@@ -130,15 +145,18 @@ func tools(store agentmemory.Store, scopes []Scope) ([]agenttool.Tool, error) {
 		seen[s.Name] = true
 		if s.Access == agentmemory.ReadWrite {
 			write = append(write, s.Name)
+			if s.Archive {
+				archive = append(archive, s.Name)
+			}
 		} else {
 			read = append(read, s.Name)
 		}
-		if s.Access == agentmemory.AppendOnly || s.Access == agentmemory.ReadWrite && s.Archive {
+		if s.inserts() {
 			insert = append(insert, s.Name)
 		}
 	}
 	var out []agenttool.Tool
-	main, opts := write, []agentmemory.ToolOption{agentmemory.WithReadScopes(read...), agentmemory.WithRead()}
+	main, opts := write, []agentmemory.ToolOption{agentmemory.WithArchive(archive...), agentmemory.WithReadScopes(read...), agentmemory.WithRead()}
 	if len(write) == 0 {
 		main, opts = read, []agentmemory.ToolOption{agentmemory.WithRead()}
 	} else {

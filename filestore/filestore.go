@@ -318,6 +318,7 @@ func (s *Store) Put(ctx context.Context, e agentmemory.Entry, opts ...agentmemor
 		Prev:     prev,
 		Replaced: hashOf(held),
 		Session:  agentmemory.SessionFrom(ctx),
+		Batch:    agentmemory.BatchFrom(ctx),
 		At:       now,
 	})
 	if err != nil {
@@ -399,6 +400,7 @@ func (s *Store) Forget(ctx context.Context, scope agentmemory.Scope, name string
 		Prev:     hashOf(held),
 		Replaced: hashOf(held),
 		Session:  agentmemory.SessionFrom(ctx),
+		Batch:    agentmemory.BatchFrom(ctx),
 		At:       now,
 	})
 	if err != nil {

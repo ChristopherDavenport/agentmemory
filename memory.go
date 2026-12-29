@@ -105,6 +105,10 @@ type Change struct {
 	// Session is the session that wrote the change, from
 	// [WithSession], or "" for a person or an unattributed caller.
 	Session string `json:"session,omitempty"`
+	// Batch names the piece of work the change was one write of, from
+	// [WithBatch], "" for a write that stands alone. [Undo] takes a batch
+	// back.
+	Batch string `json:"batch,omitempty"`
 	// Source says where a change the store did not write came from,
 	// "" for a write through the store. [SourceReconciled] is a state
 	// the store found rather than wrote, such as a person's edit to a
@@ -548,5 +552,22 @@ func WithSession(ctx context.Context, id string) context.Context {
 // SessionFrom returns the session ID attached to ctx, or "".
 func SessionFrom(ctx context.Context) string {
 	id, _ := ctx.Value(sessionKey{}).(string)
+	return id
+}
+
+type batchKey struct{}
+
+// WithBatch attaches the name of the batch the writes through ctx belong
+// to, so a store records it on each change, beside the session: the writes
+// of one background pass, or of one import, which [Undo] takes back
+// together. The writer chooses the name, and one that is never used twice;
+// names that share a prefix ending in "/" are batches of one kind.
+func WithBatch(ctx context.Context, id string) context.Context {
+	return context.WithValue(ctx, batchKey{}, id)
+}
+
+// BatchFrom returns the batch attached to ctx, or "".
+func BatchFrom(ctx context.Context) string {
+	id, _ := ctx.Value(batchKey{}).(string)
 	return id
 }

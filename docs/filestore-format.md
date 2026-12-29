@@ -60,7 +60,8 @@ memory/
   is ignored; `INDEX.md` cannot collide with one because a name is
   lowercase.
 - `journal.jsonl` is the record. It is the only file a writer appends
-  to; every other file is written whole.
+  to; every other file is written whole. The reference makes it, as every
+  file it writes, readable and writable by its writer alone.
 - `.state.json` and `INDEX.md` are derived from the journal and the
   entry files. They MAY be deleted at any time; the reference rebuilds
   them. A second writer MAY leave them alone under the rules in
@@ -281,6 +282,7 @@ the whole store, whatever the scope.
 | `prev` | string | omitted when empty | the hash of the content the write was built on, as the writer claims it |
 | `replaced` | string | omitted when empty | the hash of the content the journal held for this entry when the change landed |
 | `session` | string | omitted when empty | the session that wrote the change; empty for a person or an unattributed writer |
+| `batch` | string | omitted when empty | the piece of work the change was one write of (RFC 0001 section 3.6) |
 | `source` | string | omitted when empty | `reconciled` for a state the store found rather than wrote; empty for a write through the store |
 | `at` | RFC 3339 time | required | when the change was made, for display and the record; it never orders records |
 
@@ -409,7 +411,7 @@ empty; `LostUpdates` treats the state after a tombstone as empty.
 
 A person's edit to the directory is not a write through the store and
 is not journaled as it happens. The store records it when it notices it,
-in a record with `source` set to `reconciled` and no `session`, and
+in a record with `source` set to `reconciled` and no `session` or `batch`, and
 `prev` and `replaced` both the hash the journal last held for the name.
 The reference notices in two places: `Reconcile`, which compares every
 entry file with the journal's last state, and every `Put` or `Forget`,
