@@ -5,6 +5,16 @@ All user-visible changes to this library. The format follows
 uses [Semantic Versioning](https://semver.org/); before v1.0.0 minor
 versions may break the API.
 
+## Unreleased
+
+- **Breaking.** The module requires Go 1.26 (was 1.25), as openresponses
+  does from v0.0.28. A module that requires this one has to declare Go 1.26
+  too.
+- Dependencies: agenttool v0.0.52, up from v0.0.32; agenttool/mcpclient and
+  agenttool/mcpserver v0.0.52, up from v0.0.51; agentturn v0.0.68, up from
+  v0.0.45; openresponses v0.0.28, up from v0.0.22. agentturn is a dependency
+  of a test alone.
+
 ## v0.0.16 - 2026-12-27
 
 - Added: the nested module `server`, a store's tools over MCP:
