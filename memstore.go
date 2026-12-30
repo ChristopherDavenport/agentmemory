@@ -149,6 +149,7 @@ func (m *MemStore) appendLocked(ctx context.Context, e Entry, prev, replaced str
 		Prev:     prev,
 		Replaced: replaced,
 		Session:  SessionFrom(ctx),
+		Batch:    BatchFrom(ctx),
 		At:       at,
 	}
 	m.journal = append(m.journal, c)

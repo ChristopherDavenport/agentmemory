@@ -3,10 +3,13 @@ package server_test
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"reflect"
 	"slices"
 	"strings"
 	"testing"
+	"time"
+	"unicode/utf8"
 
 	"github.com/ChristopherDavenport/agentmemory"
 	"github.com/ChristopherDavenport/agentmemory/server"
@@ -83,7 +86,7 @@ func TestServedToolsAreTheStoresTools(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	direct := agentmemory.Tools(here, []agentmemory.Scope{"user", "user-archive"}, agentmemory.WithReadScopes("rules"), agentmemory.WithRead(), agentmemory.WithInsert("user-archive"))
+	direct := agentmemory.Tools(here, []agentmemory.Scope{"user", "user-archive"}, agentmemory.WithReadScopes("rules"), agentmemory.WithRead(), agentmemory.WithArchive("user-archive"), agentmemory.WithInsert("user-archive"))
 	served := connect(t, there, server.Scope{Name: "user", Access: agentmemory.ReadWrite}, server.Scope{Name: "user-archive", Access: agentmemory.ReadWrite, Archive: true}, server.Scope{Name: "rules", Access: agentmemory.ReadOnly}).Tools()
 	if a, b := names(direct), names(served); !slices.Equal(a, b) {
 		t.Fatalf("served %v, want %v", b, a)
@@ -119,6 +122,7 @@ func TestServedToolsAreTheStoresTools(t *testing.T) {
 		{agentmemory.ForgetTool, `{"scope":"user","name":"tea"}`},
 		{agentmemory.PatchTool, `{"scope":"user","name":"tea","old_text":"tea","new_text":"x"}`},
 		{agentmemory.SaveTool, `{"scope":"rules","name":"x","content":"y"}`},
+		{agentmemory.SaveTool, `{"scope":"user-archive","name":"x","content":"y"}`},
 	} {
 		a, aerr := call(t, direct, c.tool, c.args)
 		b, berr := call(t, served, c.tool, c.args)
@@ -252,6 +256,64 @@ func TestTheSnapshotRendersAsTheStore(t *testing.T) {
 			if a, b := agentmemory.EntryPart(e, store.MaxEntryBytes()), agentmemory.EntryPart(sc.Entries[i], snap.MaxEntryBytes); a.Text != b.Text || e.Hash != sc.Entries[i].Hash {
 				t.Errorf("%s/%s renders %q, want %q", sc.Scope, e.Name, b.Text, a.Text)
 			}
+		}
+	}
+}
+
+// A client that renders nothing has the server's instructions: how to use the
+// tools, and an index of the entries.
+func TestAPlainClientIsToldWhatIsRemembered(t *testing.T) {
+	at := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	store := agentmemory.NewMemStore(agentmemory.WithClock(func() time.Time { at = at.Add(time.Hour); return at }))
+	put := func(scope agentmemory.Scope, name, description string) {
+		t.Helper()
+		if _, err := store.Put(t.Context(), agentmemory.Entry{Scope: scope, Name: name, Content: "the content of " + name, Meta: map[string]string{"description": description}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	scopes := []server.Scope{{Name: "user", Access: agentmemory.ReadWrite}, {Name: "project", Access: agentmemory.ReadWrite}, {Name: "user-archive", Access: agentmemory.ReadWrite, Archive: true}}
+	told := func(scopes ...server.Scope) string {
+		t.Helper()
+		return connect(t, store, scopes...).Session().InitializeResult().Instructions
+	}
+	if got := told(scopes...); !strings.Contains(got, "Nothing is remembered yet.") {
+		t.Errorf("an empty store's instructions = %q", got)
+	}
+	put("user", "style", "How to answer")
+	put("project", "build", "")
+	put("user-archive", "old", "kept away")
+	got := told(scopes...)
+	for _, want := range []string{agentmemory.SaveTool, agentmemory.InsertTool, "\n- user/style: How to answer\n- project/build"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("the instructions do not hold %q: %s", want, got)
+		}
+	}
+	if strings.Contains(got, "kept away") || strings.Contains(got, "the content of") {
+		t.Errorf("the instructions show an archive's entry or content: %s", got)
+	}
+	// A reader is not told of tools there are not.
+	if got := told(server.Scope{Name: "user", Access: agentmemory.ReadOnly}); strings.Contains(got, agentmemory.SaveTool) || strings.Contains(got, agentmemory.InsertTool) {
+		t.Errorf("read-only instructions name a writer: %s", got)
+	}
+
+	// Past the bound the list is cut, and says so.
+	for i := range 80 {
+		put("user", fmt.Sprintf("u-%02d", i), strings.Repeat("ü", 100))
+	}
+	for i := range 5 {
+		put("project", fmt.Sprintf("p-%d", i), "short")
+	}
+	got = told(scopes...)
+	if len(got) > 4<<10 || !utf8.ValidString(got) {
+		t.Errorf("the instructions are %d bytes, valid %v", len(got), utf8.ValidString(got))
+	}
+	shown := strings.Count(got, "\n- ")
+	if want := fmt.Sprintf("\n(the list is cut here: %d more, which memory_search finds)", 87-shown); !strings.HasSuffix(got, want) {
+		t.Errorf("the instructions end %q, want %q", got[len(got)-60:], want)
+	}
+	for name, in := range map[string]bool{"user/u-79": true, "user/style": false, "project/p-4": false} {
+		if strings.Contains(got, "- "+name) != in {
+			t.Errorf("%s in the index = %v, want %v", name, !in, in)
 		}
 	}
 }

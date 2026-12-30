@@ -43,6 +43,7 @@ func Run(t *testing.T, opts Options) {
 	t.Run("ForgetIf", func(t *testing.T) { testForgetIf(t, opts) })
 	t.Run("Journal", func(t *testing.T) { testJournal(t, opts) })
 	t.Run("LostUpdates", func(t *testing.T) { testLostUpdates(t, opts) })
+	t.Run("Batch", func(t *testing.T) { testBatch(t, opts) })
 	t.Run("LastSeq", func(t *testing.T) { testLastSeq(t, opts) })
 	t.Run("Search", func(t *testing.T) { testSearch(t, opts) })
 	t.Run("SearchOptions", func(t *testing.T) { testSearchOptions(t, opts) })
@@ -527,6 +528,78 @@ func testForgetIf(t *testing.T, opts Options) {
 		if err != nil || got.Content != "after" {
 			t.Errorf("%s: Get = %+v, %v; the save racing a conditional forget was lost", name, got, err)
 		}
+	}
+}
+
+// testBatch holds a store to RFC 0001 §3.6: the batch a write names is on
+// its record, a put's and a tombstone's, as the write returns it and as the
+// journal holds it. [agentmemory.Undo] then reads a batch back from any
+// store: it puts back what the batch replaced, metadata too, and leaves an
+// entry changed since.
+func testBatch(t *testing.T, opts Options) {
+	ctx := context.Background()
+	st := opts.New(t)
+	put := func(ctx context.Context, name, content, description string) agentmemory.Change {
+		t.Helper()
+		e := agentmemory.Entry{Scope: "user", Name: name, Content: content}
+		if description != "" {
+			e.Meta = map[string]string{"description": description}
+		}
+		c, err := st.Put(ctx, e)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return *c
+	}
+	put(ctx, "edited", "before", "was")
+	put(ctx, "gone", "before", "")
+	put(ctx, "since", "before", "")
+	batch := agentmemory.WithBatch(agentmemory.WithSession(ctx, "sess-b"), "pass/1")
+	put(batch, "edited", "after", "is")
+	put(batch, "made", "after", "")
+	put(batch, "since", "after", "")
+	tomb, err := st.Forget(batch, "user", "gone")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if tomb.Batch != "pass/1" {
+		t.Errorf("Forget returned batch %q, want pass/1", tomb.Batch)
+	}
+	put(ctx, "since", "the person's", "")
+	for i, c := range collect(t, st, 0) {
+		want := ""
+		if c.Seq >= 4 && c.Seq <= 7 {
+			want = "pass/1"
+		}
+		if c.Batch != want {
+			t.Errorf("record %d: Batch = %q, want %q", i, c.Batch, want)
+		}
+	}
+	got, err := agentmemory.Undo(ctx, st, "pass/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Batch != "pass/1" || len(got.Changes) != 3 || !slices.Equal(got.Left, []string{"user/since"}) {
+		t.Errorf("Undo = %+v, want three changes of pass/1, and user/since left", got)
+	}
+	for _, c := range got.Changes {
+		if c.Batch != "undo/pass/1" {
+			t.Errorf("the undo's record has batch %q", c.Batch)
+		}
+	}
+	var held []string
+	es, err := st.List(ctx, "user")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range es {
+		held = append(held, e.Name+"="+e.Content+"/"+e.Description())
+	}
+	if want := []string{"edited=before/was", "gone=before/", "since=the person's/"}; !slices.Equal(held, want) {
+		t.Errorf("after the undo the store holds %q, want %q", held, want)
+	}
+	if again, err := agentmemory.Undo(ctx, st, "pass/"); err != nil || again.Batch != "" {
+		t.Errorf("a second Undo = %+v, %v, want nothing left to take back", again, err)
 	}
 }
 

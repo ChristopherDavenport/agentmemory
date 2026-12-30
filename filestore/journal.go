@@ -25,16 +25,22 @@ func (s *Store) appendJournal(c agentmemory.Change) (int64, error) {
 	if err != nil {
 		return 0, fmt.Errorf("filestore: encode journal record: %w", err)
 	}
-	f, err := s.openFile(journalName, os.O_RDWR|os.O_CREATE|os.O_APPEND, 0o644)
+	f, err := s.openFile(journalName, os.O_RDWR|os.O_CREATE|os.O_APPEND, 0o600)
 	if err != nil {
 		return 0, fmt.Errorf("filestore: open journal: %w", err)
 	}
-	// A write that was cut off leaves a partial last line. Terminate
-	// it first, so it stays one damaged line that readers report and
-	// this record stays whole.
-	if info, err := f.Stat(); err == nil && info.Size() > 0 {
+	if info, err := f.Stat(); err == nil {
+		// The journal holds what the entry files do, which their writer alone
+		// can read. One made before it was held to that is tightened when it
+		// is this user's; what cannot be is left as it is.
+		if info.Mode().Perm()&0o077 != 0 && ownFile(info) {
+			_ = f.Chmod(0o600)
+		}
+		// A write that was cut off leaves a partial last line. Terminate
+		// it first, so it stays one damaged line that readers report and
+		// this record stays whole.
 		var tail [1]byte
-		if _, err := f.ReadAt(tail[:], info.Size()-1); err == nil && tail[0] != '\n' {
+		if _, err := f.ReadAt(tail[:], max(0, info.Size()-1)); err == nil && tail[0] != '\n' {
 			line = append([]byte{'\n'}, line...)
 		}
 	}

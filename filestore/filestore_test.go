@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -1482,5 +1483,34 @@ func TestReadReplacedOnEveryAttempt(t *testing.T) {
 	}
 	if e, err := s.Get(ctx, "user", "hot"); err != nil || e.Content != "v0" {
 		t.Errorf("Get replaced once = %+v, %v", e, err)
+	}
+}
+
+// The journal holds every entry's content, so it is as private as the
+// entries: made so, and an older one made so at the next write.
+func TestTheJournalIsPrivate(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("no such permissions")
+	}
+	s, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"made", "older"} {
+		if _, err := s.Put(t.Context(), agentmemory.Entry{Scope: "user", Name: name, Content: "x"}); err != nil {
+			t.Fatal(err)
+		}
+		for _, file := range []string{s.journalPath(), s.entryPath("user", name)} {
+			info, err := os.Stat(file)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if mode := info.Mode().Perm(); mode != 0o600 {
+				t.Errorf("%s: %s is %04o, want 0600", name, filepath.Base(file), mode)
+			}
+		}
+		if err := os.Chmod(s.journalPath(), 0o644); err != nil {
+			t.Fatal(err)
+		}
 	}
 }

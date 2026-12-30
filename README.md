@@ -78,7 +78,11 @@ replaced, and `LostUpdates(ctx, store, after)` lists them from any
 cursor, past a damaged record, with the records that break the chain,
 so an auditor can say what a session discarded. `LastSeq(ctx, store)`
 is the journal's last sequence number, from a store that answers it
-(`LastSeqer`, which every store here is) without reading the journal. Content over the bound is
+(`LastSeqer`, which every store here is) without reading the journal.
+`WithBatch(ctx, id)` names the piece of work a write belongs to, a
+background pass say, on its record's `Batch`, and `Undo(ctx, store,
+prefix)` takes back the latest batch of a kind that still has something to
+take back, leaving each entry something else wrote since. Content over the bound is
 refused with a `SizeError` naming the attempted size, the limit and
 what the entry holds now.
 
@@ -253,7 +257,12 @@ hash, `20261102-194400-1a2b3c4d`, with `-2`, `-3` and on when that name
 is taken. It creates with `IfHash("")`, so an insert never overwrites,
 and the result names the entry. Names sort by time, and the block
 renders in name order, so under the budget the newest inserts are the
-ones left out.
+ones left out. `WithArchive(scopes...)` says which of the writable scopes
+the block leaves out: `memory_save`, which replaces an entry whole, refuses
+them, since the model was shown none of their entries, and the other
+writers take them. `ArchiveScope(scope)` is the usual name of the archive
+beside a scope, and `ProjectScope(base, key)` that of a project's scope in a
+store that holds several.
 
 The tools carry `agenttool.Annotations`, so a host can approve the
 search without asking: `memory_search` and `memory_read` are
@@ -376,14 +385,34 @@ in-memory store. All three pass `storetest.Run`.
 store's tools, and the command serves a `filestore` over stdio:
 
 ```sh
-agentmemory-mcp -dir ~/.memory -scope user -scope rules=ro -scope user-archive=append,archive
+agentmemory-mcp -dir ~/.memory -scope user -scope rules=ro -scope user-archive,archive -project .
 ```
 
 The scopes and what may be done in each are fixed at the start: `rw`,
 `ro` (`memory_search` and `memory_read` alone) and `append`
 (`memory_insert` beside them: an entry is added and never changed or
-removed). `archive` marks a scope a host searches and does not show. The
-tools cross as they are in process, their schemas, annotations, flow and
+removed). `archive` marks a scope a host searches and does not show, which
+`memory_save` does not write. `-project` adds a directory's project,
+`ProjectScope` of its base name and its absolute path, and the archive
+beside it. The command journals at the start what a person changed by hand
+(`Reconcile`). It makes the store private, and refuses one other users of
+the machine can read unless given `-shared`, for a store kept in a
+repository.
+
+A client that renders nothing still tells its model what is remembered,
+if it shows it the server's instructions, as Claude Code does:
+
+```sh
+claude mcp add memory -- agentmemory-mcp -dir ~/.memory -scope user -project .
+```
+
+They say how to use the tools and list the entries by name and
+description, a scope at a time and the latest written first, in at most
+4 KiB, which is what Claude Code shows of them; past that the list is cut
+and says so. They are written when the server is made and do not change with
+the store; the tools always read the store as it is.
+
+The tools cross as they are in process, their schemas, annotations, flow and
 replay claims with them, and each write's record under
 `agentmemory:write`. The record and the claims are the server's word, so a
 client that is agenttool's `mcpclient` takes neither unasked. A host asks for
@@ -425,7 +454,7 @@ changed since; the served one is not told what the block held and says
 neither.
 
 What a served store does not give: its journal (`Journal`, `LastSeq`), so no
-`LostUpdates` and no background pass that resumes from a cursor or
+`LostUpdates`, no `Undo` and no background pass that resumes from a cursor or
 consolidates what sessions wrote; a `Get` for the host, which has the
 snapshot; and the names in an archive, which `memory_search` alone reaches.
 A host that needs one of them opens the store itself.

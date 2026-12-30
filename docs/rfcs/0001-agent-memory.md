@@ -1,6 +1,6 @@
 # RFC 0001: Agent Memory
 
-Status: draft 0.5
+Status: draft 0.6
 Author: Christopher Davenport
 Discussion: to be opened against this repository. The Go module at its
 root is the reference binding; `filestore` is the reference store,
@@ -38,13 +38,14 @@ The on-disk format of the reference store is Annex A, kept in
 Draft 0.2 states the contract as the code holds it after the fixes for
 #46, #47, #48 and #49, the security fixes of the same batch, and the
 answers to draft 0.1's open questions. [Changes from draft
-0.1](#18-changes-from-draft-01) lists what moved;
+0.1](#19-changes-from-draft-01) lists what moved;
 [Appendix B](#appendix-b-inconsistencies-draft-01-found) says how each
 inconsistency draft 0.1 found was resolved. Draft 0.3 adds the refusal
 of a write in a turn whose block was left out; [Changes since
-0.2](#17-changes-since-02) lists it. Draft 0.4's changes are listed in
-[Changes since 0.3](#16-changes-since-03), and draft 0.5's in [Changes
-since 0.4](#15-changes-since-04).
+0.2](#18-changes-since-02) lists it. Draft 0.4's changes are listed in
+[Changes since 0.3](#17-changes-since-03), draft 0.5's in [Changes
+since 0.4](#16-changes-since-04), and draft 0.6's in [Changes since
+0.5](#15-changes-since-05).
 
 ## Motivation
 
@@ -62,7 +63,7 @@ call with a record beside it. What it lacked was a document saying
 what those records hold and how a reader folds them. agentsession's
 RFC names `agentmemory` as an instruction part's source; this document
 is what that name points at, and stays in this repository
-([section 19](#19-decisions)).
+([section 20](#20-decisions)).
 
 ## Goals
 
@@ -404,6 +405,23 @@ agentsession session ID, so a reader joins the journal to sessions
 without the product's help; a product that does not MAY give any
 string. Nothing authenticates it (section 10).
 
+A write MAY also name a **batch**, a string that says which piece of work
+it was one write of: one background pass over what sessions wrote, or one
+import. The writer chooses it, never uses one twice, and gives batches of
+one kind names that share a prefix ending in `/`. A store records it as it
+records the session, on a put's record and on a tombstone, and gives it no
+meaning; a reconciled record (4.6) has none.
+
+A reader takes a batch back from the journal alone. For each entry the
+batch wrote, the state before its first record there is what to put back,
+and the batch's last record is the one the entry must still stand by. An
+entry another writer wrote since, to the same content too, or between two
+of the batch's records, or whose state before cannot be read, is left. The
+writes that put entries back SHOULD be conditional on the state the batch
+left (3.2, 3.4), and carry the batch `undo/` and the name of the batch taken
+back. They tell a later reader that the entry stands again by the record
+before the batch's, and they are not taken back themselves.
+
 ### 3.7 Concurrency
 
 A store MUST serialise writes so that each record is appended whole,
@@ -439,6 +457,7 @@ A record is a JSON object:
 | `prev` | string, a hash | omitted when empty | the base: the hash of the state the write was built on, as its writer claims |
 | `replaced` | string, a hash | omitted when empty | the hash the journal held for the entry when the change landed; empty for a create |
 | `session` | string | omitted when empty | the session that wrote it (3.6) |
+| `batch` | string | omitted when empty | the piece of work it was one write of (3.6) |
 | `source` | string | omitted when empty | where a change the store did not write came from; `reconciled` is the one value defined (4.6) |
 | `at` | RFC 3339 time | required | when the change was made; for display only, it never orders records |
 
@@ -728,7 +747,7 @@ It replaces one exact occurrence of `old_text` in the live content with
 - `old_text` absent from the content fails, saying so; present more
   than once fails, saying how many times.
 - A missing entry fails with *not found* and a pointer to
-  `memory_save`.
+  `memory_save`, which an archive (6.5) does not have.
 - The put is conditional with if-hash and if-meta-hash of the state
   read. On *conflict*, of either, the tool reads again and applies the
   edit to the new content, up to four attempts in all, then fails. Two
@@ -757,7 +776,7 @@ hash the block showed and the hash the entry holds, and points to
 otherwise; the next render shows the new state, so the model can
 forget it again on that.
 
-### 6.5 Fixed names and insert
+### 6.5 Fixed names, insert and archives
 
 > A product MAY fix a scope's entry names. `memory_save` MUST then
 > refuse any other name in that scope, and `memory_forget` MUST refuse
@@ -792,6 +811,18 @@ second get `…-1a2b3c4d` and `…-1a2b3c4d-2`. Names sort by time, and the
 block renders in name order (7.3), so under the budget a scope of
 inserts shows its oldest and leaves out its newest, which
 `memory_search` reaches.
+
+> A product that searches a writable scope and leaves it out of the block
+> SHOULD name it an **archive**. `memory_save` MUST then refuse the scope,
+> before anything is read, and leave it out of its schema; the other
+> writers take it.
+
+A model does not know what an archive holds, or that an entry of a name is
+there, so a save there would replace whole what the model never saw, and
+no base (6.8) could show that it did. `memory_patch` is anchored in text
+the model read, `memory_forget` removes an entry it found by name, and
+`memory_insert` overwrites nothing. A tool set over archives alone offers no
+`memory_save`. An archive has no fixed names.
 
 ### 6.6 `memory_search`
 
@@ -1340,7 +1371,7 @@ hash moves records the drop. It records it whole (8.4). The empty manifest's has
 empty string. Two renders that showed the model the same memories hash
 the same, so a product records the manifest only when its hash moves.
 The manifest names content, not metadata: a change to an entry's
-description changes its part and not the manifest (section 19).
+description changes its part and not the manifest (section 20).
 
 ## 8. Session records
 
@@ -1639,13 +1670,13 @@ The root module is the reference binding.
 | error kinds | `ErrNotFound`, `ErrInvalid`, `ErrTooLarge` with `SizeError`, `ErrConflict` with `ConflictError{…, Meta}`, `ErrUnsupported` |
 | reference match | `Match`, `SearchOptions.Filter` |
 | search options | `Searcher` (`SearchOptions`, `SearchWith`), `SearchOptions{Any, Meta, UpdatedAfter, UpdatedBefore}`, `SearchAny`, `SearchMeta`, `SearchUpdatedAfter`, `SearchUpdatedBefore`, `AllSearchOptions`, `SearchSupport`, `SearchWith` |
-| attribution | `WithSession(ctx, id)`, `SessionFrom(ctx)` |
-| record | `Change{Seq, Entry, Prev, Replaced, Session, Source, At}`, `SourceReconciled` |
+| attribution | `WithSession(ctx, id)`, `SessionFrom(ctx)`; `WithBatch(ctx, id)`, `BatchFrom(ctx)`; `Undo(ctx, store, prefix)`, `Undone` |
+| record | `Change{Seq, Entry, Prev, Replaced, Session, Batch, Source, At}`, `SourceReconciled` |
 | lost updates | `LostUpdates(ctx, store, after)`, `LostUpdate{Change, Over, Break, AfterDamage}` |
 | last sequence number | `LastSeqer`, `LastSeq(ctx, s)` |
 | tools | `Tools(store, scopes, opts...)`; `SaveTool`, `PatchTool`, `ForgetTool`, `SearchTool`, `ReadTool`, `InsertTool`, `InsertName`; the writers `WriteTools()` |
 | a block left out (6.8) | `Manifest.Dropped`; `CheckWrite(manifest, tool)` where a call is decided; `ErrBlockDropped`, the message; the writers refuse at execution under `WithRendered` |
-| tool options | `WithReadScopes`, `WithIndexScopes`, `WithIndexScopesOf` (from the render options) and `WithRead` (6.11), `WithRendered` (6.8), `WithFixedNames`, `WithInsert`, `WithSearchLimit`, `WithSearchBytes`, `WithSearchReads`, `DefaultSearchLimit`, `DefaultSearchBytes` |
+| tool options | `WithReadScopes`, `WithIndexScopes`, `WithIndexScopesOf` (from the render options) and `WithRead` (6.11), `WithRendered` (6.8), `WithFixedNames`, `WithInsert`, `WithArchive`, `WithSearchLimit`, `WithSearchBytes`, `WithSearchReads`, `DefaultSearchLimit`, `DefaultSearchBytes` |
 | write record | `WriteRecord{Tool, Change}`, `WriteNS`, as an `agenttool.Recordable` |
 | usage paragraph | `Usage(opts...)`, naming `memory_read` when the options offer it |
 | render | `Render`, `RenderParts`, `JoinParts`, `Part{ID, Text, Trust}`, `Trust{Reads}`, `EntryPart`, `EntryPartFor` (the part under a render's options, index or not, for 8.1's size), `PartSeparator`, `TitlePartID`, `SummaryPartID`, `PartID` |
@@ -1675,7 +1706,8 @@ and a recorder that reads `agenttool.Recordable` writes the
 **A conforming store** validates every write against section 2,
 refuses a non-name in every read, refuses with the error kinds of
 section 3.3, writes whole entries atomically, appends one record per
-write and returns it, fills both hashes, honours if-hash, if-meta-hash
+write and returns it, with the session and the batch the write names,
+fills both hashes, honours if-hash, if-meta-hash
 and based-on in a put and if-hash and if-meta-hash in a forget, keeps
 the chain, numbers records by section 4.3, yields
 its journal in order and reports a record it cannot read in place,
@@ -1689,7 +1721,7 @@ says, enforces its own schema, refuses read scopes and unlisted scopes,
 anchors every save and patch as sections 6.2 and 6.3 say, reads what
 the block showed once per call before the store as 6.8 says, forgets an
 entry the block showed on its hash as 6.4 says, keeps fixed
-names and names inserts as 6.5 says, offers only the search options its
+names, names inserts and saves into no archive as 6.5 says, offers only the search options its
 store supports, offers `memory_read` as 6.11 says, declares the flow of
 `memory_search` and `memory_read`, refuses every write in
 a turn whose block was left out as 6.8 says, reproducing
@@ -1769,14 +1801,21 @@ not a new meaning under the old one.
   journal is that per entry, with the base recorded so the loss is
   visible without a three-way diff.
 
-## 15. Changes since 0.4
+## 15. Changes since 0.5
+
+| what | sections | the change |
+|---|---|---|
+| batches | 3.6, 4.1, 11, 12 | A record has `batch`, the piece of work it was one write of, omitted when empty, and 3.6 says how a reader takes a batch back. A product that ran a background pass kept its own file beside the journal to tell what the pass wrote. Breaking for a store: it records the batch a write names. |
+| archives | 6.3, 6.5, 11, 12 | `memory_save` refuses a scope the product names an archive. Draft 0.5 had it write one as any scope, so a model that saved under a name an archive already held replaced a passage it was never shown, and nothing said so. |
+
+## 16. Changes since 0.4
 
 | what | sections | the change |
 |---|---|---|
 | #57 | 6.8 | The rule that ends a session's record at its next render binds as a tool set can keep it: one that cannot tell two renders of one hash apart ends the record when the hash changes, and SHOULD number renders so a return to an earlier hash ends it too. Draft 0.4 said the record ends even at a render hashing as an earlier one, which the reference does only for renders it numbered, not for a manifest decoded or folded. A tool set MAY bound its records; a dropped session is checked as a call naming no session: held to the block's hashes for an entry the block showed, which refuses or reports its own writes and lets no change of such an entry through unseen, and to the stored entry for one it created after the render, whose change by another session in between goes unreported. The reference keeps 1024 sessions. |
 | #58 | 6.8, 12 | A tool told what the block showed reads it once per call, before it reads or writes the store, and takes every check and base of the call from that one reading, on success, refusal and a failed schema alike. The reference did so in draft 0.4 and nothing said it, while a product that gives a turn's write lock back on that read relies on it: a second read, or one after a store call, could refuse a call on one render and base it on another. |
 
-## 16. Changes since 0.3
+## 17. Changes since 0.3
 
 | what | sections | the change |
 |---|---|---|
@@ -1784,14 +1823,14 @@ not a new meaning under the old one.
 | #54 | 3.7, Annex A | A read of an entry live before and after a concurrent write returns it, old or new, and never reports it absent; get, list, search and the render alike. The reference directory store read an entry as absent when a write's rename landed between its open and its check of the name, so a render racing a write could leave the entry out of the block and its manifest. Annex A says a reader that compares the file it opened with the name opens again when a rename landed, and the reference does so a bounded number of times, then fails the read with an error rather than report the entry absent. |
 | #55 | 6.1, 6.10, 6.11, 7.1, 7.2, 7.4, 7.5, 7.6, 8.1, 10, 11, 12 | A renderer MAY render a scope as an index: each entry part is its heading line alone, with the description or the content's first non-blank line, neutralised and cut to 120 bytes, under a scope heading that names `memory_read`; the manifest lists each such entry under `omitted` with the new reason `index`; the summary of such a block counts index entries apart (`<n> shown, <i> indexed, <k> omitted`), and its omission lines send the model to `memory_read`; `memory_forget` forgets an index entry on the hash the index showed. A product that renders an index MUST offer `memory_read` (scope, name), which returns one entry as stored with its hash, read-only and safe to replay, and MAY offer it otherwise; a tool set without it is as before. Draft 0.3 rendered every scope whole, about 2.4k tokens a request for three project notes a task never touched, and `memory_search` cannot promise to find an entry by its name. The fixture `testdata/render/index.*` renders one. |
 
-## 17. Changes since 0.2
+## 18. Changes since 0.2
 
 | what | sections | the change |
 |---|---|---|
 | agentkit#95 | 6.8, 11, 12 | A write in a turn whose block was left out is refused where the call is decided, before any person or reviewer is asked, and again by the writing tool when it runs, with one message; `memory_insert` is a writer as `memory_save`, `memory_patch` and `memory_forget` are. Draft 0.2 said nothing of a dropped block's writes, so a product refused them only when they ran, after asking a person about a call no answer could let through. The fixture `testdata/dropped.json` gives the cases. |
 | agentkit#95 | 7.6, 8.4, 6.8 | A manifest has `dropped`, true for a block the product left out whole, in the whole record and in a delta, which carries its own and never its base's, left out when false; the manifest hash ends with `x block\n` when it is set; and a writer records a manifest whole when it or its base has the flag, so a reader before this draft never meets it in a delta. Draft 0.2 told a block left out only by every element under `omitted` with the reason `block`, so one left out over an empty store was the empty manifest, hashed as a block shown empty, was never recorded, and let a write through. A record without `dropped` is read as before, and every manifest without it hashes as before. The fixture `testdata/manifest/left-out.json` folds it. |
 
-## 18. Changes from draft 0.1
+## 19. Changes from draft 0.1
 
 | what | sections | the change |
 |---|---|---|
@@ -1810,7 +1849,7 @@ not a new meaning under the old one.
 | security | 3.1, 7.2, 8.1, 10, Annex A | Stores follow no link; parts carry trust labels and content headings are neutralised; `memory_search` reads untrusted. |
 | review | 1, 3.1, 3.2, 3.5, 4.3, 6.1, 6.10, 7.6, 8.4, 8.6 | White space and lowercase defined; reads do not validate; the unjournalable file deferred to Annex A; one sequence rule; full schemas, `meta: null`, idempotence; element presence; `base: null`; redaction; fixtures. |
 
-## 19. Decisions
+## 20. Decisions
 
 Draft 0.1's open questions, as answered for draft 0.2:
 

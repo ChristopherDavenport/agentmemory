@@ -1201,6 +1201,48 @@ func TestInsert(t *testing.T) {
 	}
 }
 
+// An archive's entries are not shown, so a save, which replaces an entry
+// whole, does not reach one; an edit anchored in what the model read does,
+// and so do a forget, an insert, a search and a read.
+func TestArchiveIsNotSaved(t *testing.T) {
+	store := NewMemStore()
+	if _, err := store.Put(t.Context(), Entry{Scope: "old", Name: "trip", Content: "Went to Bristol."}); err != nil {
+		t.Fatal(err)
+	}
+	tools := Tools(store, []Scope{"user", "old"}, WithArchive("old"), WithInsert("old"), WithRead())
+	_, err := call(t, tools, SaveTool, `{"scope":"old","name":"trip","content":"Went to Bath."}`)
+	if err == nil || !strings.Contains(err.Error(), "is an archive") || !strings.Contains(err.Error(), PatchTool) {
+		t.Errorf("save into the archive = %v, want a refusal that names memory_patch", err)
+	}
+	if e, err := store.Get(t.Context(), "old", "trip"); err != nil || e.Content != "Went to Bristol." {
+		t.Fatalf("the archive holds %+v, %v", e, err)
+	}
+	if d := tools[0].Description(); !strings.Contains(d, "Scope old is an archive") || strings.Contains(string(tools[0].Parameters()), `"old"`) {
+		t.Errorf("memory_save offers the archive: %s %s", d, tools[0].Parameters())
+	}
+	for _, c := range []struct{ tool, args, want string }{
+		{SaveTool, `{"name":"tea","content":"Likes tea."}`, "Saved user/tea"},
+		{ReadTool, `{"scope":"old","name":"trip"}`, "Went to Bristol."},
+		{SearchTool, `{"query":"bristol"}`, "old/trip"},
+		{PatchTool, `{"scope":"old","name":"trip","old_text":"Bristol","new_text":"Bath"}`, "Patched old/trip"},
+		{InsertTool, `{"content":"A passage."}`, "Inserted old/"},
+		{ForgetTool, `{"scope":"old","name":"trip"}`, "Forgot old/trip"},
+	} {
+		if got, err := call(t, tools, c.tool, c.args); err != nil || !strings.Contains(got, c.want) {
+			t.Errorf("%s %s = %q, %v, want %q", c.tool, c.args, got, err, c.want)
+		}
+	}
+	// What cannot be done is not suggested.
+	for _, args := range []string{`{"scope":"old","name":"none","old_text":"a","new_text":"b"}`, `{"scope":"old","name":"trip","old_text":"","new_text":"b"}`} {
+		if _, err := call(t, tools, PatchTool, args); err == nil || strings.Contains(err.Error(), SaveTool) {
+			t.Errorf("patch %s = %v, want a refusal that does not name memory_save", args, err)
+		}
+	}
+	if only := Tools(store, []Scope{"old"}, WithArchive("old")); slices.ContainsFunc(only, func(t agenttool.Tool) bool { return t.Name() == SaveTool }) {
+		t.Error("a set over an archive alone offers memory_save")
+	}
+}
+
 func TestFixedNamesAndInsertPanic(t *testing.T) {
 	for name, opts := range map[string][]ToolOption{
 		"fixed on an unknown scope": {WithFixedNames("other", "a")},
@@ -1211,6 +1253,9 @@ func TestFixedNamesAndInsertPanic(t *testing.T) {
 		"insert unknown scope":      {WithInsert("other")},
 		"insert into fixed scope":   {WithFixedNames("user", "a"), WithInsert("user")},
 		"insert twice":              {WithInsert("user", "user")},
+		"archive unknown scope":     {WithArchive("other")},
+		"archive twice":             {WithArchive("user", "user")},
+		"archive a fixed scope":     {WithFixedNames("user", "a"), WithArchive("user")},
 	} {
 		t.Run(name, func(t *testing.T) {
 			defer func() {

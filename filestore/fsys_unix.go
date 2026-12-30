@@ -4,6 +4,7 @@ package filestore
 
 import (
 	"io/fs"
+	"os"
 	"syscall"
 )
 
@@ -19,4 +20,10 @@ func linkCount(info fs.FileInfo) (uint64, bool) {
 		return 0, false
 	}
 	return uint64(st.Nlink), true
+}
+
+// ownFile reports whether the file is the user's this process runs as.
+func ownFile(info fs.FileInfo) bool {
+	st, ok := info.Sys().(*syscall.Stat_t)
+	return ok && int(st.Uid) == os.Geteuid()
 }

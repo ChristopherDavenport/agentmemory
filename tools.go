@@ -111,6 +111,7 @@ type toolOptions struct {
 	readScopes  []Scope
 	fixed       map[Scope][]string
 	insert      []Scope
+	archive     []Scope
 	now         func() time.Time
 
 	searchReads    []agenttool.Label
@@ -254,6 +255,20 @@ func WithFixedNames(scope Scope, names ...string) ToolOption {
 // whose names [WithFixedNames] fixed; [Tools] panics otherwise.
 func WithInsert(scopes ...Scope) ToolOption {
 	return func(o *toolOptions) { o.insert = append(o.insert, scopes...) }
+}
+
+// WithArchive says which of the writable scopes are archives: scopes the
+// block does not show, so the model does not know what an entry of one
+// holds, or that there is one. memory_save, which replaces an entry whole,
+// does not write them, and says so; a set over archives alone has no
+// memory_save. memory_patch, whose edit is anchored in text the model read,
+// and memory_forget do, and a product offers memory_insert for them, which
+// overwrites nothing ([WithInsert]).
+//
+// Each scope must be one passed to [Tools], given once, and not one whose
+// names [WithFixedNames] fixed; [Tools] panics otherwise.
+func WithArchive(scopes ...Scope) ToolOption {
+	return func(o *toolOptions) { o.archive = append(o.archive, scopes...) }
 }
 
 // WithSearchReads sets the labels memory_search's output carries, its
@@ -501,6 +516,17 @@ func Tools(store Store, scopes []Scope, opts ...ToolOption) []agenttool.Tool {
 			panic(fmt.Sprintf("agentmemory.Tools: insert into %q, whose names are fixed", s))
 		}
 	}
+	for i, s := range o.archive {
+		if !slices.Contains(scopes, s) {
+			panic(fmt.Sprintf("agentmemory.Tools: archive %q, which is not a writable scope", s))
+		}
+		if slices.Contains(o.archive[:i], s) {
+			panic(fmt.Sprintf("agentmemory.Tools: archive %q is given twice", s))
+		}
+		if o.fixed[s] != nil {
+			panic(fmt.Sprintf("agentmemory.Tools: archive %q, whose names are fixed", s))
+		}
+	}
 	for i, s := range o.indexScopes {
 		if !ValidScope(s) {
 			panic(fmt.Sprintf("agentmemory.Tools: index scope %q is not kebab-case", s))
@@ -525,16 +551,20 @@ func Tools(store Store, scopes []Scope, opts ...ToolOption) []agenttool.Tool {
 		o.searchBytes = DefaultSearchBytes
 	}
 	t := &toolset{store: store, scopes: scopes, opts: o}
+	t.saves = slices.DeleteFunc(slices.Clone(scopes), t.archived)
 	searchable := slices.Concat(scopes, o.readScopes)
 	// Every tool carries a title, so none of them has the zero
 	// annotations, which a host such as mcpserver reads as none at all
 	// and MCP then defaults to destructive and open-world.
-	out := []agenttool.Tool{
-		tool(SaveTool, t.saveDescription(), t.save, scopes, o.readScopes, t.read, agenttool.Annotations{Title: "Save memory entry", Destructive: true}, agenttool.ReplayUnknown, nil),
-		tool(PatchTool, t.patchDescription(), t.patch, scopes, o.readScopes, t.read, agenttool.Annotations{Title: "Edit memory entry"}, agenttool.ReplayUnknown, nil),
-		tool(ForgetTool, t.forgetDescription(), t.forget, scopes, o.readScopes, t.read, agenttool.Annotations{Title: "Forget memory entry", Destructive: true}, agenttool.ReplayUnknown, nil),
-		tool(SearchTool, t.searchDescription(), t.search, searchable, nil, nil, agenttool.Annotations{Title: "Search memory", ReadOnly: true}, agenttool.ReplaySafe, &agenttool.Flow{Reads: t.searchReads()}, t.unsupported()...),
+	var out []agenttool.Tool
+	if len(t.saves) > 0 {
+		out = append(out, tool(SaveTool, t.saveDescription(), t.save, t.saves, t.refuseSave, t.read, agenttool.Annotations{Title: "Save memory entry", Destructive: true}, agenttool.ReplayUnknown, nil))
 	}
+	out = append(out,
+		tool(PatchTool, t.patchDescription(), t.patch, scopes, t.refuseWrite, t.read, agenttool.Annotations{Title: "Edit memory entry"}, agenttool.ReplayUnknown, nil),
+		tool(ForgetTool, t.forgetDescription(), t.forget, scopes, t.refuseWrite, t.read, agenttool.Annotations{Title: "Forget memory entry", Destructive: true}, agenttool.ReplayUnknown, nil),
+		tool(SearchTool, t.searchDescription(), t.search, searchable, nil, nil, agenttool.Annotations{Title: "Search memory", ReadOnly: true}, agenttool.ReplaySafe, &agenttool.Flow{Reads: t.searchReads()}, t.unsupported()...),
+	)
 	if o.offersRead() {
 		// memory_read returns what memory_search does, one entry by
 		// name, so it reads what the search reads.
@@ -544,7 +574,7 @@ func Tools(store Store, scopes []Scope, opts ...ToolOption) []agenttool.Tool {
 		// An insert never overwrites, so it is not destructive; run
 		// again it inserts again, so it is neither idempotent nor safe
 		// to replay.
-		out = append(out, tool(InsertTool, t.insertDescription(), t.insertEntry, o.insert, o.readScopes, t.read, agenttool.Annotations{Title: "Insert memory entry"}, agenttool.ReplayUnknown, nil))
+		out = append(out, tool(InsertTool, t.insertDescription(), t.insertEntry, o.insert, t.refuseWrite, t.read, agenttool.Annotations{Title: "Insert memory entry"}, agenttool.ReplayUnknown, nil))
 	}
 	return out
 }
@@ -562,10 +592,10 @@ func Tools(store Store, scopes []Scope, opts ...ToolOption) []agenttool.Tool {
 // The check is added with [agenttool.Wrap], which forwards every
 // property the tool declares, its annotations among them.
 //
-// A writer's schema leaves the read scopes out of its enum, so a call
-// naming one would fail the schema with a list of the other scopes;
-// readOnly is checked first, so the model is told the scope is
-// read-only, as the description says.
+// A writer's schema leaves the scopes it does not write out of its enum,
+// so a call naming one would fail the schema with a list of the others;
+// refuseScope, a writer's, is asked first, so the model is told that the
+// scope is read-only, or an archive, as the description says.
 //
 // refuse, a writer's, is checked before both: a write in a turn whose
 // block was left out is refused whatever its arguments, since the
@@ -574,7 +604,7 @@ func Tools(store Store, scopes []Scope, opts ...ToolOption) []agenttool.Tool {
 //
 // replay is the tool's claim for every call, forwarded through the
 // wrapper as its annotations are.
-func tool[Args, Out any](name, description string, fn func(context.Context, Args) (Out, error), scopes, readOnly []Scope, refuse func(context.Context) (context.Context, error), a agenttool.Annotations, replay agenttool.Replay, flow *agenttool.Flow, drop ...string) agenttool.Tool {
+func tool[Args, Out any](name, description string, fn func(context.Context, Args) (Out, error), scopes []Scope, refuseScope func(Scope) error, refuse func(context.Context) (context.Context, error), a agenttool.Annotations, replay agenttool.Replay, flow *agenttool.Flow, drop ...string) agenttool.Tool {
 	tree, schema := scopeSchema[Args](scopes, drop...)
 	opts := []agenttool.Option{agenttool.WithParameters(schema), agenttool.WithAnnotations(a)}
 	if flow != nil {
@@ -591,8 +621,10 @@ func tool[Args, Out any](name, description string, fn func(context.Context, Args
 				return agenttool.Result{}, err
 			}
 		}
-		if err := refuseReadOnly(call.Args, readOnly); err != nil {
-			return agenttool.Result{}, err
+		if refuseScope != nil {
+			if err := refuseScope(scopeArg(call.Args)); err != nil {
+				return agenttool.Result{}, err
+			}
 		}
 		if err := tree.ValidateJSON(call.Args); err != nil {
 			return agenttool.Result{}, err
@@ -601,26 +633,41 @@ func tool[Args, Out any](name, description string, fn func(context.Context, Args
 	})
 }
 
-// refuseReadOnly returns the read-only refusal when args name one of
-// readOnly as their scope, and nil otherwise, including for arguments
+// scopeArg is the scope args name, "" for none, including for arguments
 // the schema check will refuse on their own.
-func refuseReadOnly(args json.RawMessage, readOnly []Scope) error {
-	if len(readOnly) == 0 {
-		return nil
-	}
+func scopeArg(args json.RawMessage) Scope {
 	var a struct {
-		Scope string `json:"scope"`
+		Scope Scope `json:"scope"`
 	}
 	if json.Unmarshal(args, &a) != nil {
-		return nil
+		return ""
 	}
-	if slices.Contains(readOnly, Scope(a.Scope)) {
-		return readOnlyError(Scope(a.Scope))
+	return a.Scope
+}
+
+// refuseWrite refuses a scope no writer writes.
+func (t *toolset) refuseWrite(s Scope) error {
+	if slices.Contains(t.opts.readScopes, s) {
+		return readOnlyError(s)
 	}
 	return nil
 }
 
+// refuseSave refuses a scope memory_save does not write.
+func (t *toolset) refuseSave(s Scope) error {
+	if t.archived(s) {
+		return archiveError(s)
+	}
+	return t.refuseWrite(s)
+}
+
+func (t *toolset) archived(s Scope) bool { return slices.Contains(t.opts.archive, s) }
+
 func readOnlyError(s Scope) error { return fmt.Errorf("scope %s is read-only", s) }
+
+func archiveError(s Scope) error {
+	return fmt.Errorf("scope %s is an archive, which memory_save does not write: it would replace an entry you were not shown; change one with memory_patch", s)
+}
 
 // scopeSchema reflects an argument type and writes the scopes a
 // product allows into the schema: an enum on scope, and on the items of
@@ -672,7 +719,9 @@ func scopeSchema[Args any](scopes []Scope, drop ...string) (*agenttool.Schema, j
 type toolset struct {
 	store  Store
 	scopes []Scope
-	opts   toolOptions
+	// saves are the scopes memory_save writes: all but the archives.
+	saves []Scope
+	opts  toolOptions
 
 	// own is what each session's own writes left each entry as, since
 	// the block in force for it was rendered; see [toolset.noteWrite].
@@ -820,14 +869,12 @@ func (t *toolset) reader() string {
 // more than one it is required, so the failure mode of forgetting it
 // is an error rather than a fact written into whichever scope the
 // product listed first.
-func (t *toolset) scopeList() string {
-	if len(t.scopes) == 1 {
-		return fmt.Sprintf("Scope: %s, the only one; the argument may be left out.", t.scopes[0])
+func scopeList(scopes []Scope) string {
+	if len(scopes) == 1 {
+		return fmt.Sprintf("Scope: %s, the only one; the argument may be left out.", scopes[0])
 	}
-	return fmt.Sprintf("Scopes: %s; name one on every call.", strings.Join(t.scopeNames(), ", "))
+	return fmt.Sprintf("Scopes: %s; name one on every call.", strings.Join(names(scopes), ", "))
 }
-
-func (t *toolset) scopeNames() []string { return names(t.scopes) }
 
 func names(scopes []Scope) []string {
 	out := make([]string, 0, len(scopes))
@@ -839,8 +886,8 @@ func names(scopes []Scope) []string {
 
 // writerScopes is the scope sentence of a writer's description: the
 // scopes it writes, and the ones it refuses with the message it gives.
-func (t *toolset) writerScopes() string {
-	list := t.scopeList()
+func (t *toolset) writerScopes(scopes []Scope) string {
+	list := scopeList(scopes)
 	for _, s := range t.scopes {
 		if names := t.opts.fixed[s]; names != nil {
 			list += fmt.Sprintf(" Scope %s holds the fixed entries %s: memory_save writes only those names there, and memory_forget does not remove them.", s, strings.Join(names, ", "))
@@ -886,12 +933,16 @@ func (t *toolset) searchScopes() string {
 }
 
 func (t *toolset) saveDescription() string {
+	scopes := t.writerScopes(t.saves)
+	for _, s := range t.opts.archive {
+		scopes += fmt.Sprintf(" Scope %s is an archive, whose entries you are not shown, and is not written with memory_save.", s)
+	}
 	return fmt.Sprintf("Create a memory entry, or replace one whole. To edit an existing entry prefer memory_patch, which sends only the change. Content is Markdown of at most %d bytes; a larger write is refused with the sizes. Give a description in meta so the entry can be found. meta replaces the entry's metadata when you give it and keeps what is there when you leave it out, so send an empty object to clear it. The result says what the write replaced and what became of the metadata. %s",
-		t.store.MaxEntryBytes(), t.writerScopes())
+		t.store.MaxEntryBytes(), scopes)
 }
 
 func (t *toolset) patchDescription() string {
-	return "Edit a memory entry by replacing old_text with new_text. old_text must appear exactly once in the entry, copied exactly; the call fails and says so when it is absent or repeated. The memory block shows headings of levels one to three at level four and escapes a line that starts with <, so copy such text from " + t.reader() + ", which shows the entry as stored. Prefer this to memory_save for an edit: the call is the size of the change, and the edit is anchored in the stored text, so a change another session made in the meantime is kept. " + t.writerScopes()
+	return "Edit a memory entry by replacing old_text with new_text. old_text must appear exactly once in the entry, copied exactly; the call fails and says so when it is absent or repeated. The memory block shows headings of levels one to three at level four and escapes a line that starts with <, so copy such text from " + t.reader() + ", which shows the entry as stored. Prefer this to memory_save for an edit: the call is the size of the change, and the edit is anchored in the stored text, so a change another session made in the meantime is kept. " + t.writerScopes(t.scopes)
 }
 
 func (t *toolset) forgetDescription() string {
@@ -899,7 +950,7 @@ func (t *toolset) forgetDescription() string {
 	if t.opts.rendered != nil {
 		note = "An entry the memory block shows is removed only while it holds what the block shows; when it changed since, the call fails and says so. "
 	}
-	return "Remove a memory entry. The store's journal keeps its last content. " + note + t.writerScopes()
+	return "Remove a memory entry. The store's journal keeps its last content. " + note + t.writerScopes(t.scopes)
 }
 
 func (t *toolset) readDescription() string {
@@ -976,22 +1027,22 @@ func (t *toolset) optionsSentence() string {
 // scope resolves a call's scope argument to an allowed scope. An
 // omitted scope is the only scope when there is one, and an error
 // naming the choices when there are several.
-func (t *toolset) scope(s string) (Scope, error) {
+func (t *toolset) scope(s string) (Scope, error) { return oneOf(t.scopes, s, t.refuseWrite) }
+
+func oneOf(scopes []Scope, s string, refuse func(Scope) error) (Scope, error) {
 	if s == "" {
-		if len(t.scopes) == 1 {
-			return t.scopes[0], nil
+		if len(scopes) == 1 {
+			return scopes[0], nil
 		}
-		return "", fmt.Errorf("scope is required; name one of: %s", strings.Join(t.scopeNames(), ", "))
+		return "", fmt.Errorf("scope is required; name one of: %s", strings.Join(names(scopes), ", "))
 	}
-	for _, allowed := range t.scopes {
-		if string(allowed) == s {
-			return allowed, nil
-		}
+	if slices.Contains(scopes, Scope(s)) {
+		return Scope(s), nil
 	}
-	if slices.Contains(t.opts.readScopes, Scope(s)) {
-		return "", readOnlyError(Scope(s))
+	if err := refuse(Scope(s)); err != nil {
+		return "", err
 	}
-	return "", fmt.Errorf("scope %q is not available; %s", s, t.scopeList())
+	return "", fmt.Errorf("scope %q is not available; %s", s, scopeList(scopes))
 }
 
 // readScope resolves one of a search's scopes, which may be a read
@@ -1027,7 +1078,7 @@ func wrote(tool string, c *Change, format string, args ...any) (agenttool.Result
 // content from the block, not from this read, and a write that landed
 // between the two is the one this save discards.
 func (t *toolset) save(ctx context.Context, a saveArgs) (agenttool.Result, error) {
-	scope, err := t.scope(a.Scope)
+	scope, err := oneOf(t.saves, a.Scope, t.refuseSave)
 	if err != nil {
 		return agenttool.Result{}, err
 	}
@@ -1213,13 +1264,16 @@ func (t *toolset) patch(ctx context.Context, a patchArgs) (agenttool.Result, err
 		return agenttool.Result{}, err
 	}
 	if a.OldText == "" {
+		if t.archived(scope) {
+			return agenttool.Result{}, errors.New("old_text is empty; give the exact text to replace")
+		}
 		return agenttool.Result{}, errors.New("old_text is empty; give the exact text to replace, or use memory_save to write the entry whole")
 	}
 	var lastErr error
 	for attempt := 0; attempt < patchAttempts; attempt++ {
 		cur, err := t.store.Get(ctx, scope, a.Name)
 		if err != nil {
-			if errors.Is(err, ErrNotFound) {
+			if errors.Is(err, ErrNotFound) && !t.archived(scope) {
 				return agenttool.Result{}, fmt.Errorf("%w; memory_save creates an entry", err)
 			}
 			return agenttool.Result{}, err

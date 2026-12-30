@@ -5,6 +5,41 @@ All user-visible changes to this library. The format follows
 uses [Semantic Versioning](https://semver.org/); before v1.0.0 minor
 versions may break the API.
 
+## Unreleased
+
+- Added: `Change.Batch`, the journal record's `batch`: the piece of work a
+  write belongs to, one background pass say, from `WithBatch` on the
+  context. `Undo(ctx, store, prefix)` takes back the latest batch whose name
+  begins with prefix and that still has something to take back: each entry
+  goes back to the content and metadata it held before, and one that
+  something else wrote since is left and named. Breaking for a store elsewhere:
+  `storetest` holds it to recording the batch, as RFC 0001 draft 0.6 does.
+- Added: `WithArchive(scopes...)` says which writable scopes the block leaves
+  out. `memory_save` refuses them.
+- Fixed: the served tools' `memory_save` replaced an entry of an archive
+  given `rw`, which its model was never shown. The server names its archives
+  with `WithArchive`; in process a product does.
+- Added: `ProjectScope(base, key)` and `ArchiveScope(scope)`, the names dax
+  gives a project's scope and an archive, so that another program finds the
+  same memory.
+- Added: `server.New` gives instructions, for a client that shows its model
+  a server's: how to use the tools, and an index of the entries by name and
+  description, at most 4 KiB.
+- Added: `agentmemory-mcp -project <directory>` serves the scope of a
+  directory's project and its archive.
+- Changed: `agentmemory-mcp` journals at its start what a person changed by
+  hand, and makes a new store private. It refuses a store other users of the
+  machine can read; `-shared` serves it.
+- Security: `filestore` made `journal.jsonl`, which holds the content of
+  every entry, readable by every user of the machine where the directory
+  was, beside entry files only their writer can read. It is made for its
+  writer alone, and an older one is made so at the next write, when it is
+  that user's own file. So `-shared` lets other users into the directory,
+  to the names in it and to files a person or a checkout put there; what the
+  store writes itself, entries and journal, no other user reads.
+- Fixed: `agentmemory-mcp` names its version to a client (`serverInfo`), where
+  it was empty.
+
 ## v0.0.17 - 2026-12-28
 
 - **Breaking.** The module requires Go 1.26 (was 1.25), as openresponses
