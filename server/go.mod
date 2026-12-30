@@ -3,7 +3,7 @@ module github.com/ChristopherDavenport/agentmemory/server
 go 1.26.0
 
 require (
-	github.com/ChristopherDavenport/agentmemory v0.0.17
+	github.com/ChristopherDavenport/agentmemory v0.0.18
 	github.com/ChristopherDavenport/agenttool v0.0.52
 	github.com/ChristopherDavenport/agenttool/mcpclient v0.0.52
 	github.com/ChristopherDavenport/agenttool/mcpserver v0.0.52

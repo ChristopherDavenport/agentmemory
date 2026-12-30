@@ -5,7 +5,7 @@ All user-visible changes to this library. The format follows
 uses [Semantic Versioning](https://semver.org/); before v1.0.0 minor
 versions may break the API.
 
-## Unreleased
+## v0.0.18 - 2026-12-29
 
 - Added: `Change.Batch`, the journal record's `batch`: the piece of work a
   write belongs to, one background pass say, from `WithBatch` on the
